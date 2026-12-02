@@ -1467,6 +1467,114 @@ class NexiPiSidebarProvider implements vscode.WebviewViewProvider {
           }
           break;
         }
+        case 'terminalCommand': {
+          this._logger.info('Terminal command requested from webview', {
+            payload: msg.payload,
+          });
+          const payload = msg.payload as
+            | {
+                commandId?: string;
+                executable?: string;
+                arguments?: unknown;
+                workingDirectory?: string;
+                workspaceId?: string;
+                environmentConfigId?: string;
+              }
+            | undefined;
+          if (
+            !payload?.commandId ||
+            !payload.executable ||
+            !payload.workingDirectory ||
+            !payload.workspaceId
+          ) {
+            this._logger.warn('terminalCommand: missing required fields');
+            void this._view?.webview.postMessage({
+              type: 'terminalDecision',
+              payload: {
+                commandId: payload?.commandId ?? '',
+                decision: null,
+                status: 'failed',
+                reason: 'Missing required terminal command fields',
+              },
+            });
+            return;
+          }
+          const orchestrator = gTerminalApprovalOrchestrator;
+          if (!orchestrator) {
+            void this._view?.webview.postMessage({
+              type: 'terminalDecision',
+              payload: {
+                commandId: payload.commandId,
+                decision: null,
+                status: 'failed',
+                reason: 'Terminal execution is not available.',
+              },
+            });
+            return;
+          }
+          try {
+            const terminalCommand: TerminalCommand = {
+              kind: 'terminal-command',
+              commandId: payload.commandId,
+              executable: payload.executable,
+              arguments: Array.isArray(payload.arguments) ? payload.arguments : [],
+              workingDirectory: payload.workingDirectory,
+              workspaceId: payload.workspaceId,
+              environmentConfig: payload.environmentConfigId
+                ? { kind: 'environment-config-reference', id: payload.environmentConfigId }
+                : undefined,
+              proposedAt: Date.now(),
+            };
+            const result = await orchestrator.executeTerminalCommand(terminalCommand);
+            void this._view?.webview.postMessage({
+              type: 'terminalDecision',
+              payload: {
+                commandId: payload.commandId,
+                decision: null,
+                status: result.state,
+                reason: result.error?.message ?? undefined,
+              },
+            });
+          } catch (error) {
+            const err = error instanceof Error ? error : new Error(String(error));
+            this._logger.error('Failed to run terminal command from webview', {
+              commandId: payload.commandId,
+              error: err.message,
+            });
+            void this._view?.webview.postMessage({
+              type: 'terminalDecision',
+              payload: {
+                commandId: payload.commandId,
+                decision: null,
+                status: 'failed',
+                reason: err.message,
+              },
+            });
+          }
+          break;
+        }
+        case 'terminalDecision': {
+          const payload = msg.payload as
+            | { commandId?: string; decision?: string; status?: string; reason?: string }
+            | undefined;
+          this._logger.info('Terminal decision received from webview', { payload });
+          // Trusted decisions are established by the orchestrator's provider.
+          // Acknowledge the UI state so the webview can reflect it without
+          // opening an alternate execution path.
+          if (payload?.commandId) {
+            void this._view?.webview.postMessage({
+              type: 'terminalDecision',
+              payload: {
+                commandId: payload.commandId,
+                decision: (payload.decision as 'approve' | 'reject' | 'cancel' | 'dismiss') ??
+                  null,
+                status: payload.status ?? 'rejected',
+                reason: payload.reason,
+              },
+            });
+          }
+          break;
+        }
         default:
           this._logger.warn('Unknown message type from webview', { type: msg.type });
       }
@@ -1844,18 +1952,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   trackResource('terminalExecutionService', () => gTerminalExecutionService!.dispose());
 
-  gTerminalApprovalOrchestrator = new TerminalApprovalOrchestrator({
-    trustedApprovalService: gTrustedApprovalService,
-    trustedDecisionProvider: new VSCodeTrustedDecisionProvider(),
-    approvals: gApprovalRepositoryPort,
-    terminalExecutionService: gTerminalExecutionService,
-    executableResolver: new DefaultExecutableResolver(terminalPlatform),
-    limits: DEFAULT_TERMINAL_EXECUTION_SERVICE_LIMITS,
-    now: defaultNow,
-    logger,
-    workspaceBoundaryValidator,
-  });
-
   // Create persistence adapter
   const persistenceAdapter = createPersistenceAdapter({
     persistencePort: persistenceService,
@@ -1895,6 +1991,23 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     approvals: gApprovalRepositoryPort,
     postMessage: sidebarProvider.postMessage.bind(sidebarProvider),
     logger,
+  });
+
+  // Phase 11 Stage F: create the terminal approval orchestrator now that the
+  // sidebar webview provider exists, so terminal command and decision state can
+  // be mirrored to the UI via postMessage. The trusted dialog provider remains
+  // the decision authority; postMessage only mirrors state.
+  gTerminalApprovalOrchestrator = new TerminalApprovalOrchestrator({
+    trustedApprovalService: gTrustedApprovalService,
+    trustedDecisionProvider: new VSCodeTrustedDecisionProvider(),
+    approvals: gApprovalRepositoryPort,
+    terminalExecutionService: gTerminalExecutionService,
+    executableResolver: new DefaultExecutableResolver(terminalPlatform),
+    limits: DEFAULT_TERMINAL_EXECUTION_SERVICE_LIMITS,
+    now: defaultNow,
+    logger,
+    workspaceBoundaryValidator,
+    postMessage: sidebarProvider.postMessage.bind(sidebarProvider),
   });
 
   const nexipiContext: NexiPiContext = {

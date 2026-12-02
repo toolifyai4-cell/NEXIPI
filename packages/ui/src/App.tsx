@@ -26,7 +26,10 @@ export function App() {
     messagesEndRef,
     welcomePrompts,
     pendingProposals,
+    pendingTerminalCommands,
     handleApprovalAction,
+    handleTerminalCommand,
+    handleTerminalDecision,
   } = useChat();
 
   const handleCancel = () => {
@@ -52,7 +55,13 @@ export function App() {
             <WelcomeScreen prompts={welcomePrompts} onPromptSelect={handlePromptSelect} />
           ) : (
             <>
-              <ApprovalPanel proposals={pendingProposals} onApprovalAction={handleApprovalAction} />
+              <ApprovalPanel
+                proposals={pendingProposals}
+                onApprovalAction={handleApprovalAction}
+                terminalCommands={pendingTerminalCommands}
+                onTerminalCommand={handleTerminalCommand}
+                onTerminalDecision={handleTerminalDecision}
+              />
               <ChatArea
                 messages={messages}
                 isLoading={isLoading}

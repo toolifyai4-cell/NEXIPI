@@ -25,6 +25,18 @@ export type ViewMode = 'welcome' | 'chat';
 export type ApprovalDecision = 'approve' | 'reject' | 'dismiss';
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'dismissed' | 'failed';
 
+/**
+ * Terminal execution status surfaced to the UI. Extends the approval statuses
+ * with execution outcomes so rejection, timeout, cancellation, and errors are
+ * distinguishable from a successful completion.
+ */
+export type TerminalStatus =
+  | ApprovalStatus
+  | 'completed'
+  | 'cancelled'
+  | 'timed-out'
+  | 'disposed';
+
 export interface WelcomePrompt {
   label: string;
   prompt: string;
@@ -105,7 +117,7 @@ export interface TerminalCommandPayload {
 export interface TerminalDecisionPayload {
   commandId: string;
   decision: 'approve' | 'reject' | 'cancel' | 'dismiss';
-  status: ApprovalStatus;
+  status: TerminalStatus;
   reason?: string;
 }
 

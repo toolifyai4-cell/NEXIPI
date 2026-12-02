@@ -45,6 +45,7 @@ import type {
   TerminalExecutionRequest,
   TerminalExecutionResult,
   TerminalExecutionService,
+  TerminalLifecycleState,
   ValidatedTerminalCommand,
   WorkspaceBoundaryValidator,
   ExecutableResolver,
@@ -77,6 +78,15 @@ export interface TerminalApprovalOrchestratorOptions {
   now?: () => number;
   createApprovalId?: () => string;
   logger?: Logger;
+  /**
+   * Optional webview postMessage used to mirror terminal command and decision
+   * state to the VS Code UI. When provided, the orchestrator posts a
+   * `terminalCommand` (pending) before the trusted dialog and a
+   * `terminalDecision` after each approval/execution outcome. The callback is
+   * owned by the extension (NexiPiSidebarProvider.postMessage) and is purely
+   * a UI mirror; it never establishes or authorizes execution.
+   */
+  postMessage?: (message: unknown) => void;
 }
 
 /**
@@ -103,6 +113,7 @@ export class TerminalApprovalOrchestrator {
   private readonly now: () => number;
   private readonly createApprovalId: () => string;
   private readonly logger: Logger;
+  private readonly postMessage?: (message: unknown) => void;
 
   private _isDisposed = false;
   private readonly pendingApprovals = new Map<string, { abortController: AbortController }>();
@@ -119,6 +130,7 @@ export class TerminalApprovalOrchestrator {
     this.now = options.now ?? defaultNow;
     this.createApprovalId = options.createApprovalId ?? (() => crypto.randomUUID());
     this.logger = options.logger ?? createNoopLogger();
+    this.postMessage = options.postMessage;
   }
 
   /**
@@ -248,6 +260,11 @@ export class TerminalApprovalOrchestrator {
     });
 
     // --- Step 5: Present the command to the user through the trusted provider ---
+    // Mirror the pending command in the webview UI so the user sees the command
+    // and execution context before the trusted dialog appears. This is a UI
+    // mirror only; the trusted dialog (provider) remains the decision authority.
+    this.notifyTerminalCommandPending(cmd);
+
     let outcome: ApprovalOutcome;
     try {
       outcome = await this.presentForApproval(cmd, binding, options.expiresAt, options.abortSignal);
@@ -256,6 +273,7 @@ export class TerminalApprovalOrchestrator {
         commandId: command.commandId,
         error: error instanceof Error ? error.message : String(error),
       });
+      this.notifyTerminalDecision(command.commandId, null, 'failed');
       return this.createTerminalResult({
         command,
         state: 'failed',
@@ -270,6 +288,7 @@ export class TerminalApprovalOrchestrator {
 
     // --- Step 6: Process the approval outcome ---
     if (outcome.kind === 'cancelled') {
+      this.notifyTerminalDecision(command.commandId, null, 'cancelled');
       return this.createTerminalResult({
         command,
         state: 'cancelled',
@@ -282,6 +301,7 @@ export class TerminalApprovalOrchestrator {
       });
     }
     if (outcome.kind === 'rejected') {
+      this.notifyTerminalDecision(command.commandId, 'reject', 'rejected');
       return this.createTerminalResult({
         command,
         state: 'rejected',
@@ -294,6 +314,7 @@ export class TerminalApprovalOrchestrator {
       });
     }
     if (outcome.kind === 'expired') {
+      this.notifyTerminalDecision(command.commandId, null, 'rejected');
       return this.createTerminalResult({
         command,
         state: 'rejected',
@@ -309,6 +330,7 @@ export class TerminalApprovalOrchestrator {
       });
     }
     if (outcome.kind === 'failed') {
+      this.notifyTerminalDecision(command.commandId, null, 'failed');
       return this.createTerminalResult({
         command,
         state: 'failed',
@@ -339,12 +361,14 @@ export class TerminalApprovalOrchestrator {
     try {
       const submission = this.executionService.submit(request);
       const result = await submission.promise;
+      this.notifyTerminalDecision(command.commandId, 'approve', result.state);
       return result;
     } catch (error) {
       this.logger.error('Terminal execution submission failed', {
         commandId: command.commandId,
         error: error instanceof Error ? error.message : String(error),
       });
+      this.notifyTerminalDecision(command.commandId, null, 'failed');
       return this.createTerminalResult({
         command,
         state: 'failed',
@@ -579,6 +603,47 @@ export class TerminalApprovalOrchestrator {
       terminationStatus: params.terminationStatus,
       error: params.error,
     };
+  }
+
+  /**
+   * Posts a `terminalCommand` (pending) message to the webview UI so the user
+   * sees the command and execution context before the trusted dialog appears.
+   * No-op when the orchestrator is disposed or no postMessage callback is set.
+   */
+  private notifyTerminalCommandPending(command: TerminalCommand): void {
+    if (this._isDisposed || !this.postMessage) {
+      return;
+    }
+    this.postMessage({
+      type: 'terminalCommand',
+      payload: {
+        commandId: command.commandId,
+        executable: command.executable,
+        arguments: command.arguments,
+        workingDirectory: command.workingDirectory,
+        workspaceId: command.workspaceId,
+        environmentConfigId: command.environmentConfig?.id,
+      },
+    });
+  }
+
+  /**
+   * Posts a `terminalDecision` message to the webview UI reflecting an
+   * approval or execution outcome. No-op when the orchestrator is disposed or
+   * no postMessage callback is set.
+   */
+  private notifyTerminalDecision(
+    commandId: string,
+    decision: 'approve' | 'reject' | null,
+    status: TerminalLifecycleState
+  ): void {
+    if (this._isDisposed || !this.postMessage) {
+      return;
+    }
+    this.postMessage({
+      type: 'terminalDecision',
+      payload: { commandId, decision, status },
+    });
   }
 
   /**

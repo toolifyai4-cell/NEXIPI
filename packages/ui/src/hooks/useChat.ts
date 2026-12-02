@@ -20,6 +20,9 @@ import type {
   ApprovalDecisionPayload,
   ApprovalActionPayload,
   ApprovalDecision,
+  TerminalCommandPayload,
+  TerminalDecisionPayload,
+  TerminalStatus,
   MessageId,
   ConversationId,
 } from '../types';
@@ -57,6 +60,9 @@ export function useChat(options: UseChatOptions = {}) {
   const [modelConfigured, setModelConfigured] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [pendingProposals, setPendingProposals] = useState<ProposalCreatedPayload[]>([]);
+  const [pendingTerminalCommands, setPendingTerminalCommands] = useState<
+    Array<TerminalCommandPayload & { status: TerminalStatus }>
+  >([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const vscodeApiRef = useRef<ReturnType<NonNullable<Window['acquireVsCodeApi']>> | null>(null);
   const pendingUserMessageRef = useRef<string | null>(null);
@@ -306,6 +312,48 @@ export function useChat(options: UseChatOptions = {}) {
           }
           break;
         }
+        case 'terminalCommand': {
+          const payload = message.payload as TerminalCommandPayload;
+          if (payload?.commandId && payload.executable && payload.workingDirectory) {
+            setPendingTerminalCommands(prev => {
+              const next = [...prev];
+              const index = next.findIndex(c => c.commandId === payload.commandId);
+              const entry: TerminalCommandPayload & { status: TerminalStatus } = {
+                ...payload,
+                status: 'pending',
+              };
+              if (index >= 0) {
+                next[index] = entry;
+              } else {
+                next.push(entry);
+              }
+              return next;
+            });
+            console.debug('[NexiPi] Terminal command pending review', {
+              commandId: payload.commandId,
+              executable: payload.executable,
+              workingDirectory: payload.workingDirectory,
+              workspaceId: payload.workspaceId,
+            });
+          }
+          break;
+        }
+        case 'terminalDecision': {
+          const payload = message.payload as TerminalDecisionPayload;
+          if (payload?.commandId) {
+            setPendingTerminalCommands(prev =>
+              prev.map(c =>
+                c.commandId === payload.commandId ? { ...c, status: payload.status } : c
+              )
+            );
+            console.debug('[NexiPi] Terminal decision recorded', {
+              commandId: payload.commandId,
+              status: payload.status,
+              reason: payload.reason,
+            });
+          }
+          break;
+        }
         default:
           console.warn('[NexiPi] Unknown extension message type:', message.type);
           break;
@@ -452,6 +500,40 @@ export function useChat(options: UseChatOptions = {}) {
     [postMessage]
   );
 
+  const handleTerminalCommand = useCallback(
+    (
+      commandId: string,
+      executable: string,
+      arguments: readonly string[],
+      workingDirectory: string,
+      workspaceId: string,
+      environmentConfigId?: string
+    ) => {
+      const payload: TerminalCommandPayload = {
+        commandId,
+        executable,
+        arguments,
+        workingDirectory,
+        workspaceId,
+        ...(environmentConfigId ? { environmentConfigId } : {}),
+      };
+      postMessage({ type: 'terminalCommand', payload });
+    },
+    [postMessage]
+  );
+
+  const handleTerminalDecision = useCallback(
+    (
+      commandId: string,
+      decision: 'approve' | 'reject' | 'cancel' | 'dismiss',
+      status: TerminalStatus
+    ) => {
+      const payload: TerminalDecisionPayload = { commandId, decision, status };
+      postMessage({ type: 'terminalDecision', payload });
+    },
+    [postMessage]
+  );
+
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
@@ -485,7 +567,10 @@ export function useChat(options: UseChatOptions = {}) {
     messagesEndRef,
     postMessage,
     pendingProposals,
+    pendingTerminalCommands,
     handleApprovalAction,
+    handleTerminalCommand,
+    handleTerminalDecision,
     welcomePrompts: WELCOME_PROMPTS,
   };
 }

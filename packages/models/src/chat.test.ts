@@ -17,6 +17,8 @@ import {
   SqlJsConversationRepository,
   SqlJsMessageRepository,
 } from '@nexipi/persistence';
+import { createNoopLogger } from '@nexipi/core';
+import type { ToolRegistry, ToolExecutionService } from '@nexipi/models/tools';
 
 function createMockStreamingProvider(
   overrides: {
@@ -2249,6 +2251,254 @@ describe('ChatService', () => {
 
       // Conversation should be gone
       expect(cancelPreviousService.getConversation(conversationId)).toBeUndefined();
+    });
+  });
+
+  describe('Terminal tool execution routing', () => {
+    let service: ChatService;
+    let toolRegistry: ToolRegistry;
+    let toolExecutionService: ToolExecutionService;
+    let executeCallCount = 0;
+
+    const providerId = createProviderId('terminal-provider');
+    const modelId = createModelId('terminal-model');
+
+    const terminalModelMetadata = {
+      providerId,
+      modelId,
+      displayName: 'Terminal Model',
+      contextWindow: 4096,
+      capabilities: {
+        streaming: false,
+        toolCalling: true,
+        vision: false,
+        inputModalities: ['text'] as const,
+        outputModalities: ['text'] as const,
+      },
+    };
+
+    function makeTerminalResult(state: 'completed' | 'failed' | 'rejected' | 'cancelled', errorMessage?: string) {
+      return {
+        kind: 'terminal-execution-result' as const,
+        requestId: 'req-1',
+        terminalId: 'term-1',
+        state,
+        exitCode: state === 'completed' ? 0 : null,
+        exitSignal: null,
+        stdout: state === 'completed' ? 'hi\n' : '',
+        stderr: '',
+        stdoutTruncated: false,
+        stderrTruncated: false,
+        outputSizeBytes: state === 'completed' ? 3 : 0,
+        startedAt: state === 'completed' ? Date.now() : null,
+        completedAt: Date.now(),
+        executionMs: state === 'completed' ? 50 : null,
+        cancelled: state === 'cancelled',
+        timedOut: false,
+        terminationStatus: state === 'completed' ? 'confirmed' : 'not-applicable',
+        error: errorMessage ? { code: 'TERMINAL_FAILED', message: errorMessage } : null,
+      };
+    }
+
+    beforeEach(() => {
+      executeCallCount = 0;
+      const registry = createProviderRegistry();
+      const mockProvider = {
+        metadata: { id: providerId, name: 'Terminal Provider', version: '1.0.0' },
+        initialize: vi.fn().mockResolvedValue(undefined),
+        dispose: vi.fn().mockResolvedValue(undefined),
+        listModels: vi.fn().mockReturnValue([terminalModelMetadata]),
+        getModel: vi.fn().mockReturnValue(terminalModelMetadata),
+        validateRequest: vi.fn().mockResolvedValue({ valid: true, errors: [] }),
+        execute: vi.fn().mockImplementation((_request, _signal) => {
+          executeCallCount++;
+          if (executeCallCount === 1) {
+            return Promise.resolve({
+              id: 'resp-1',
+              model: modelId,
+              choices: [
+                {
+                  index: 0,
+                  message: {
+                    role: 'assistant',
+                    content: 'I will run a command',
+                    toolCalls: [
+                      {
+                        id: 'tc-1',
+                        name: 'run_terminal',
+                        arguments: {
+                          executable: 'echo',
+                          arguments: ['hi'],
+                          workingDirectory: '.',
+                          workspaceId: 'default',
+                          environmentConfigId: undefined,
+                        },
+                      },
+                    ],
+                  },
+                  finishReason: 'tool_calls',
+                },
+              ],
+              usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+              finishReason: 'tool_calls',
+            });
+          }
+          return Promise.resolve({
+            id: 'resp-2',
+            model: modelId,
+            choices: [
+              {
+                index: 0,
+                message: { role: 'assistant', content: 'Done', finishReason: 'stop' },
+                finishReason: 'stop',
+              },
+            ],
+            usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+            finishReason: 'stop',
+          });
+        }),
+        healthCheck: vi.fn().mockResolvedValue({ status: 'healthy', lastChecked: Date.now(), latencyMs: 10 }),
+      } as unknown as ModelProvider;
+      registry.register(mockProvider);
+
+      toolRegistry = {
+        has: vi.fn(() => true),
+        listDescriptions: vi.fn(() => [{ name: 'run_terminal' }] as never),
+      } as unknown as ToolRegistry;
+
+      toolExecutionService = {
+        createTurn: vi.fn(() => ({
+          submitBatch: vi.fn(),
+          dispose: vi.fn(),
+        })),
+        getConfig: vi.fn(() => ({
+          maxCallsPerBatch: 5,
+          maxIterationsPerTurn: 10,
+          maxCallsPerTurn: 25,
+          maxConcurrentExecutions: 5,
+          maxExecutionTimePerToolMs: 30000,
+          maxTotalExecutionTimePerTurnMs: 120000,
+          maxQueuedCalls: 100,
+        })),
+        dispose: vi.fn(),
+      } as unknown as ToolExecutionService;
+
+      service = createChatService({
+        providerRegistry: registry,
+        defaultProvider: providerId,
+        defaultModel: modelId,
+        toolRegistry,
+        toolExecutionService,
+        logger: createNoopLogger(),
+      });
+    });
+
+    afterEach(async () => {
+      await service.dispose();
+    });
+
+    it('routes a run_terminal tool call through the tool execution service and appends the terminal result', async () => {
+      const completed = makeTerminalResult('completed');
+      (toolExecutionService.createTurn() as { submitBatch: ReturnType<typeof vi.fn> }).submitBatch.mockResolvedValueOnce([
+        { kind: 'success' as const, output: completed, executionMs: 50, truncated: false },
+      ]);
+
+      const conversation = service.createConversation('Terminal');
+      const assistantMessageId = await service.sendMessage(conversation.id, 'run echo hi');
+      await new Promise(resolve => setTimeout(resolve, 50));
+
+      const toolTurn = toolExecutionService.createTurn.mock.calls[0]?.[0];
+      expect(toolTurn).toBeDefined();
+      expect(mockProvider.execute).toHaveBeenCalled();
+
+      const messages = service.getMessages(conversation.id);
+      const toolMessage = messages.find(m => m.role === 'tool');
+      expect(toolMessage).toBeDefined();
+      expect(toolMessage!.metadata?.toolName).toBe('run_terminal');
+      const content = JSON.parse(toolMessage!.content);
+      expect(content.kind).toBe('terminal-execution-result');
+      expect(content.state).toBe('completed');
+      expect(content.exitCode).toBe(0);
+      expect(content.stdout).toBe('hi\n');
+    });
+
+    it('appends a rejected terminal result without marking it successful', async () => {
+      const rejected = makeTerminalResult('rejected');
+      (toolExecutionService.createTurn() as { submitBatch: ReturnType<typeof vi.fn> }).submitBatch.mockResolvedValueOnce([
+        { kind: 'failure' as const, error: { code: 'TERMINAL_REJECTED', message: 'not approved', retryable: false }, executionMs: 0, truncated: false },
+      ]);
+
+      const conversation = service.createConversation('Rejected');
+      await service.sendMessage(conversation.id, 'run echo hi');
+      await new Promise(resolve => setTimeout(resolve, 50));
+
+      const messages = service.getMessages(conversation.id);
+      const toolMessage = messages.find(m => m.role === 'tool');
+      expect(toolMessage).toBeDefined();
+      const content = JSON.parse(toolMessage!.content);
+      expect(content.error.code).toBe('TERMINAL_REJECTED');
+    });
+
+    it('appends a failed terminal result with the error', async () => {
+      const failed = makeTerminalResult('failed', 'process spawn failed');
+      (toolExecutionService.createTurn() as { submitBatch: ReturnType<typeof vi.fn> }).submitBatch.mockResolvedValueOnce([
+        { kind: 'failure' as const, error: { code: 'TERMINAL_FAILED', message: 'process spawn failed', retryable: false }, executionMs: 0, truncated: false },
+      ]);
+
+      const conversation = service.createConversation('Failed');
+      await service.sendMessage(conversation.id, 'run echo hi');
+      await new Promise(resolve => setTimeout(resolve, 50));
+
+      const messages = service.getMessages(conversation.id);
+      const toolMessage = messages.find(m => m.role === 'tool');
+      expect(toolMessage).toBeDefined();
+      const content = JSON.parse(toolMessage!.content);
+      expect(content.error.code).toBe('TERMINAL_FAILED');
+      expect(content.error.message).toBe('process spawn failed');
+    });
+
+    it('routes a read-only tool call through the same tool execution path (regression)', async () => {
+      // Force the provider to request a read-only tool instead of run_terminal
+      (mockProvider.execute as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+        executeCallCount++;
+        return Promise.resolve({
+          id: 'resp-ro',
+          model: modelId,
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: 'reading file',
+                toolCalls: [
+                  {
+                    id: 'tc-ro',
+                    name: 'read_file',
+                    arguments: { path: 'README.md' },
+                  },
+                ],
+              },
+              finishReason: 'tool_calls',
+            },
+          ],
+          usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+          finishReason: 'tool_calls',
+        });
+      });
+      (toolExecutionService.createTurn() as { submitBatch: ReturnType<typeof vi.fn> }).submitBatch.mockResolvedValueOnce([
+        { kind: 'success' as const, output: { content: 'hello world' }, executionMs: 10, truncated: false },
+      ]);
+
+      const conversation = service.createConversation('ReadOnly');
+      await service.sendMessage(conversation.id, 'read README.md');
+      await new Promise(resolve => setTimeout(resolve, 50));
+
+      expect(toolRegistry.has).toHaveBeenCalledWith('read_file');
+      const messages = service.getMessages(conversation.id);
+      const toolMessage = messages.find(m => m.role === 'tool');
+      expect(toolMessage).toBeDefined();
+      expect(toolMessage!.metadata?.toolName).toBe('read_file');
+      expect(JSON.parse(toolMessage!.content)).toEqual({ content: 'hello world' });
     });
   });
 });

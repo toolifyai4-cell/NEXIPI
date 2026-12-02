@@ -1,4 +1,10 @@
-import type { ProposalCreatedPayload, ApprovalDecision, ApprovalStatus } from '../types';
+import type {
+  ProposalCreatedPayload,
+  ApprovalDecision,
+  ApprovalStatus,
+  TerminalCommandPayload,
+  TerminalStatus,
+} from '../types';
 
 interface ApprovalPanelProps {
   proposals: readonly ProposalCreatedPayload[];
@@ -8,6 +14,20 @@ interface ApprovalPanelProps {
     decision: ApprovalDecision,
     workspaceId: string,
     fileUri: string
+  ) => void;
+  terminalCommands: readonly (TerminalCommandPayload & { status: TerminalStatus })[];
+  onTerminalCommand?: (
+    commandId: string,
+    executable: string,
+    arguments: readonly string[],
+    workingDirectory: string,
+    workspaceId: string,
+    environmentConfigId?: string
+  ) => void;
+  onTerminalDecision?: (
+    commandId: string,
+    decision: 'approve' | 'reject' | 'cancel' | 'dismiss',
+    status: TerminalStatus
   ) => void;
 }
 
@@ -26,7 +46,7 @@ function formatWorkspaceLabel(workspaceName: string, workspaceId: string): strin
   return workspaceName || workspaceId;
 }
 
-function statusLabel(status: ApprovalStatus): string {
+function statusLabel(status: TerminalStatus): string {
   switch (status) {
     case 'pending':
       return 'Pending approval';
@@ -38,12 +58,20 @@ function statusLabel(status: ApprovalStatus): string {
       return 'Dismissed';
     case 'failed':
       return 'Failed';
+    case 'completed':
+      return 'Completed';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'timed-out':
+      return 'Timed out';
+    case 'disposed':
+      return 'Disposed';
     default:
       return 'Unknown';
   }
 }
 
-function statusClass(status: ApprovalStatus): string {
+function statusClass(status: TerminalStatus): string {
   switch (status) {
     case 'pending':
       return 'nexipi-approval-status--pending';
@@ -55,6 +83,14 @@ function statusClass(status: ApprovalStatus): string {
       return 'nexipi-approval-status--dismissed';
     case 'failed':
       return 'nexipi-approval-status--failed';
+    case 'completed':
+      return 'nexipi-approval-status--completed';
+    case 'cancelled':
+      return 'nexipi-approval-status--cancelled';
+    case 'timed-out':
+      return 'nexipi-approval-status--timed-out';
+    case 'disposed':
+      return 'nexipi-approval-status--disposed';
     default:
       return 'nexipi-approval-status--unknown';
   }
@@ -67,16 +103,30 @@ function truncate(text: string, max: number): string {
   return `${text.slice(0, max)}\n… (truncated for display)`;
 }
 
-export function ApprovalPanel({ proposals, onApprovalAction }: ApprovalPanelProps) {
+export function ApprovalPanel({
+  proposals,
+  onApprovalAction,
+  terminalCommands = [],
+  onTerminalCommand,
+  onTerminalDecision,
+}: ApprovalPanelProps) {
   const pending = proposals.filter(p => p.status === 'pending' || p.status === undefined);
   const hasPending = pending.length > 0;
+  const pendingTerminal = terminalCommands.filter(c => c.status === 'pending');
+  const hasPendingTerminal = pendingTerminal.length > 0;
 
   return (
-    <section className="nexipi-approval-panel" aria-label="Edit proposals awaiting approval">
+    <section className="nexipi-approval-panel" aria-label="Items awaiting approval">
       {hasPending && (
         <div className="nexipi-approval-panel-header">
           <h2 className="nexipi-approval-panel-title">Edit proposal awaiting approval</h2>
           <span className="nexipi-approval-panel-count">{pending.length} pending</span>
+        </div>
+      )}
+      {hasPendingTerminal && (
+        <div className="nexipi-approval-panel-header">
+          <h2 className="nexipi-approval-panel-title">Terminal command awaiting approval</h2>
+          <span className="nexipi-approval-panel-count">{pendingTerminal.length} pending</span>
         </div>
       )}
       <div className="nexipi-approval-list" role="list">
@@ -196,6 +246,104 @@ export function ApprovalPanel({ proposals, onApprovalAction }: ApprovalPanelProp
             )}
           </article>
         ))}
+        {terminalCommands.map(command => {
+          const isPending = command.status === 'pending';
+          return (
+            <article
+              key={`terminal-${command.commandId}`}
+              className={`nexipi-approval-card nexipi-approval-card--terminal nexipi-approval-card--${command.status}`}
+              role="listitem"
+            >
+              <div className="nexipi-approval-card-header">
+                <div className="nexipi-approval-card-identity">
+                  <span className="nexipi-approval-card-label">Executable</span>
+                  <span className="nexipi-approval-card-value" title={command.executable}>
+                    {command.executable}
+                  </span>
+                  <span className="nexipi-approval-card-label">Workspace</span>
+                  <span className="nexipi-approval-card-value" title={command.workspaceId}>
+                    {command.workspaceId}
+                  </span>
+                  <span className="nexipi-approval-card-label">Working directory</span>
+                  <span className="nexipi-approval-card-value" title={command.workingDirectory}>
+                    {command.workingDirectory}
+                  </span>
+                  {command.arguments.length > 0 && (
+                    <>
+                      <span className="nexipi-approval-card-label">Arguments</span>
+                      <span className="nexipi-approval-card-value" title={command.arguments.join(' ')}>
+                        {command.arguments.join(' ')}
+                      </span>
+                    </>
+                  )}
+                  {command.environmentConfigId && (
+                    <>
+                      <span className="nexipi-approval-card-label">Environment config</span>
+                      <span className="nexipi-approval-card-value" title={command.environmentConfigId}>
+                        {command.environmentConfigId}
+                      </span>
+                    </>
+                  )}
+                </div>
+                <span
+                  className={`nexipi-approval-status ${statusClass(command.status)}`}
+                  aria-label={statusLabel(command.status)}
+                >
+                  {statusLabel(command.status)}
+                </span>
+              </div>
+
+              <div className="nexipi-approval-card-body">
+                <h3 className="nexipi-approval-card-section-title">Command</h3>
+                <div className="nexipi-approval-command">
+                  <code>{command.executable} {command.arguments.join(' ')}</code>
+                </div>
+              </div>
+
+              {isPending && onTerminalCommand && onTerminalDecision ? (
+                <div className="nexipi-approval-actions">
+                  <button
+                    type="button"
+                    className="nexipi-approval-btn nexipi-approval-btn--approve"
+                    onClick={() =>
+                      onTerminalCommand(
+                        command.commandId,
+                        command.executable,
+                        command.arguments,
+                        command.workingDirectory,
+                        command.workspaceId,
+                        command.environmentConfigId
+                      )
+                    }
+                    aria-label={`Approve terminal command ${command.executable}`}
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    className="nexipi-approval-btn nexipi-approval-btn--reject"
+                    onClick={() =>
+                      onTerminalDecision(
+                        command.commandId,
+                        'reject',
+                        'rejected'
+                      )
+                    }
+                    aria-label={`Reject terminal command ${command.executable}`}
+                  >
+                    Reject
+                  </button>
+                </div>
+              ) : (
+                <div className="nexipi-approval-actions nexipi-approval-actions--terminal">
+                  <span className="nexipi-approval-terminal-note">
+                    {statusLabel(command.status)}. No further action available.
+                  </span>
+                </div>
+              )}
+            </article>
+          );
+        })}
       </div>
     </section>
   );
