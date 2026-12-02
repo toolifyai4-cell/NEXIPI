@@ -39,7 +39,9 @@ export interface WebviewMessage {
     | 'openSettings'
     | 'cancelMessage'
     | 'retryMessage'
-    | 'approvalAction';
+    | 'approvalAction'
+    | 'terminalCommand'
+    | 'terminalDecision';
   payload?: unknown;
 }
 
@@ -54,7 +56,9 @@ export interface ExtensionMessage {
     | 'messageCreated'
     | 'messageUpdated'
     | 'proposalCreated'
-    | 'approvalDecision';
+    | 'approvalDecision'
+    | 'terminalCommand'
+    | 'terminalDecision';
   payload: unknown;
 }
 
@@ -85,6 +89,22 @@ export interface ApprovalDecisionPayload {
   proposalId: string;
   proposalVersion: number;
   decision: 'approve' | 'reject' | null;
+  status: ApprovalStatus;
+  reason?: string;
+}
+
+export interface TerminalCommandPayload {
+  commandId: string;
+  executable: string;
+  arguments: readonly string[];
+  workingDirectory: string;
+  workspaceId: string;
+  environmentConfigId?: string;
+}
+
+export interface TerminalDecisionPayload {
+  commandId: string;
+  decision: 'approve' | 'reject' | 'cancel' | 'dismiss';
   status: ApprovalStatus;
   reason?: string;
 }

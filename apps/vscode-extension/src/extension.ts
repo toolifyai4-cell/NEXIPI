@@ -974,6 +974,95 @@ export function createRoutedProposeEditTool(): ToolDefinition {
   };
 }
 
+export function createRoutedRunTerminalTool(): ToolDefinition {
+  const RunTerminalInputSchema = z.object({
+    executable: z.string().min(1, 'executable is required'),
+    arguments: z.array(z.string()).optional().default([]),
+    workingDirectory: z.string().min(1, 'workingDirectory is required'),
+    workspaceId: z.string().min(1, 'workspaceId is required'),
+    environmentConfigId: z.string().optional(),
+  });
+
+  return {
+    name: 'run_terminal',
+    description:
+      'Run a terminal command in a workspace folder through the trusted approval workflow. The exact command is presented to the user for approval before any process is created. Requires workspaceId to select the target folder.',
+    inputSchema: RunTerminalInputSchema,
+    outputSchema: z.any(),
+    metadata: {
+      capabilities: ['execute'] as const,
+      readOnly: false,
+      destructive: false,
+      requiresWorkspace: true,
+      idempotent: false,
+      version: '1.0.0',
+    },
+    execute: async (
+      input: unknown,
+      context: ToolExecutionContext
+    ): Promise<unknown> => {
+      const { executable, arguments: args, workingDirectory, workspaceId, environmentConfigId } = input as z.infer<typeof RunTerminalInputSchema>;
+
+      if (context.signal?.aborted) {
+        throw createToolError(ToolErrorCode.TOOL_CANCELLED, 'Operation cancelled', {
+          toolName: 'run_terminal',
+        });
+      }
+
+      const orchestrator = gTerminalApprovalOrchestrator;
+      if (!orchestrator || orchestrator.isDisposed) {
+        throw createToolError(
+          ToolErrorCode.TOOL_EXECUTION_FAILED,
+          'Terminal execution is not available.',
+          { toolName: 'run_terminal' }
+        );
+      }
+
+      const terminalCommand: TerminalCommand = {
+        kind: 'terminal-command',
+        commandId: crypto.randomUUID(),
+        executable,
+        arguments: args,
+        workingDirectory,
+        workspaceId,
+        environmentConfig: environmentConfigId !== undefined
+          ? { kind: 'environment-config-reference', id: environmentConfigId }
+          : undefined,
+        proposedAt: Date.now(),
+      };
+
+      const result = await orchestrator.executeTerminalCommand(terminalCommand);
+
+      if (result.state === 'completed' || result.state === 'failed') {
+        // Terminal execution reached a definitive outcome; return the result
+        // as tool output so the model can observe it.
+        return {
+          kind: result.kind,
+          requestId: result.requestId,
+          terminalId: result.terminalId,
+          state: result.state,
+          exitCode: result.exitCode,
+          exitSignal: result.exitSignal,
+          stdout: result.stdout,
+          stderr: result.stderr,
+          outputSizeBytes: result.outputSizeBytes,
+          cancelled: result.cancelled,
+          timedOut: result.timedOut,
+          error: result.error,
+        };
+      }
+
+      // Rejected, cancelled, expired, or disposed: treat as a failure so the
+      // model is informed execution did not proceed.
+      throw createToolError(
+        ToolErrorCode.TOOL_EXECUTION_FAILED,
+        `Terminal command did not execute (state: ${result.state}${result.error ? `: ${result.error.message}` : ''})`,
+        { toolName: 'run_terminal' }
+      );
+    },
+  };
+}
+
 function findWorkspaceFolderForUri(uri: string): WorkspaceAdapterSet | undefined {
   const target = normalizePath(uri);
   for (const adapterSet of workspaceAdapters.values()) {
@@ -993,6 +1082,7 @@ function registerRoutedTools(toolRegistry: ToolRegistry, logger: Logger): void {
     createRoutedFindReferencesTool(),
     createRoutedApplyEditTool(),
     createRoutedProposeEditTool(),
+    createRoutedRunTerminalTool(),
   ];
 
   for (const tool of tools) {
