@@ -245,8 +245,16 @@ export class ChatService {
     try {
       await this.persistenceAdapter.createConversation(conversation, createdAt, updatedAt);
     } catch (error) {
-      const persistenceError = error instanceof PersistenceError ? error : new PersistenceError('Failed to persist conversation', error instanceof Error ? error : undefined);
-      this.logger.error('Persistence error: createConversation', { error: persistenceError.message });
+      const persistenceError =
+        error instanceof PersistenceError
+          ? error
+          : new PersistenceError(
+              'Failed to persist conversation',
+              error instanceof Error ? error : undefined
+            );
+      this.logger.error('Persistence error: createConversation', {
+        error: persistenceError.message,
+      });
       this.eventEmitter.emit('persistence:error', {
         error: persistenceError,
         operation: 'createConversation',
@@ -266,8 +274,17 @@ export class ChatService {
     try {
       await this.persistenceAdapter.updateConversation(id, title, metadata);
     } catch (error) {
-      const persistenceError = error instanceof PersistenceError ? error : new PersistenceError('Failed to update conversation', error instanceof Error ? error : undefined);
-      this.logger.error('Persistence error: updateConversation', { error: persistenceError.message, conversationId: id });
+      const persistenceError =
+        error instanceof PersistenceError
+          ? error
+          : new PersistenceError(
+              'Failed to update conversation',
+              error instanceof Error ? error : undefined
+            );
+      this.logger.error('Persistence error: updateConversation', {
+        error: persistenceError.message,
+        conversationId: id,
+      });
       this.eventEmitter.emit('persistence:error', {
         error: persistenceError,
         operation: 'updateConversation',
@@ -283,8 +300,17 @@ export class ChatService {
     try {
       await this.persistenceAdapter.deleteConversation(id);
     } catch (error) {
-      const persistenceError = error instanceof PersistenceError ? error : new PersistenceError('Failed to delete conversation', error instanceof Error ? error : undefined);
-      this.logger.error('Persistence error: deleteConversation', { error: persistenceError.message, conversationId: id });
+      const persistenceError =
+        error instanceof PersistenceError
+          ? error
+          : new PersistenceError(
+              'Failed to delete conversation',
+              error instanceof Error ? error : undefined
+            );
+      this.logger.error('Persistence error: deleteConversation', {
+        error: persistenceError.message,
+        conversationId: id,
+      });
       this.eventEmitter.emit('persistence:error', {
         error: persistenceError,
         operation: 'deleteConversation',
@@ -300,8 +326,18 @@ export class ChatService {
     try {
       await this.persistenceAdapter.createMessage(message, seq);
     } catch (error) {
-      const persistenceError = error instanceof PersistenceError ? error : new PersistenceError('Failed to persist message', error instanceof Error ? error : undefined);
-      this.logger.error('Persistence error: createMessage', { error: persistenceError.message, conversationId: message.conversationId, messageId: message.id });
+      const persistenceError =
+        error instanceof PersistenceError
+          ? error
+          : new PersistenceError(
+              'Failed to persist message',
+              error instanceof Error ? error : undefined
+            );
+      this.logger.error('Persistence error: createMessage', {
+        error: persistenceError.message,
+        conversationId: message.conversationId,
+        messageId: message.id,
+      });
       this.eventEmitter.emit('persistence:error', {
         error: persistenceError,
         operation: 'createMessage',
@@ -323,8 +359,17 @@ export class ChatService {
     try {
       await this.persistenceAdapter.updateMessage(id, content, status, metadata);
     } catch (error) {
-      const persistenceError = error instanceof PersistenceError ? error : new PersistenceError('Failed to update message', error instanceof Error ? error : undefined);
-      this.logger.error('Persistence error: updateMessage', { error: persistenceError.message, messageId: id });
+      const persistenceError =
+        error instanceof PersistenceError
+          ? error
+          : new PersistenceError(
+              'Failed to update message',
+              error instanceof Error ? error : undefined
+            );
+      this.logger.error('Persistence error: updateMessage', {
+        error: persistenceError.message,
+        messageId: id,
+      });
       this.eventEmitter.emit('persistence:error', {
         error: persistenceError,
         operation: 'updateMessage',
@@ -340,8 +385,17 @@ export class ChatService {
     try {
       await this.persistenceAdapter.deleteMessage(id);
     } catch (error) {
-      const persistenceError = error instanceof PersistenceError ? error : new PersistenceError('Failed to delete message', error instanceof Error ? error : undefined);
-      this.logger.error('Persistence error: deleteMessage', { error: persistenceError.message, messageId: id });
+      const persistenceError =
+        error instanceof PersistenceError
+          ? error
+          : new PersistenceError(
+              'Failed to delete message',
+              error instanceof Error ? error : undefined
+            );
+      this.logger.error('Persistence error: deleteMessage', {
+        error: persistenceError.message,
+        messageId: id,
+      });
       this.eventEmitter.emit('persistence:error', {
         error: persistenceError,
         operation: 'deleteMessage',
@@ -357,8 +411,17 @@ export class ChatService {
     try {
       await this.persistenceAdapter.deleteMessagesByConversationId(conversationId);
     } catch (error) {
-      const persistenceError = error instanceof PersistenceError ? error : new PersistenceError('Failed to delete messages by conversation', error instanceof Error ? error : undefined);
-      this.logger.error('Persistence error: deleteMessagesByConversationId', { error: persistenceError.message, conversationId });
+      const persistenceError =
+        error instanceof PersistenceError
+          ? error
+          : new PersistenceError(
+              'Failed to delete messages by conversation',
+              error instanceof Error ? error : undefined
+            );
+      this.logger.error('Persistence error: deleteMessagesByConversationId', {
+        error: persistenceError.message,
+        conversationId,
+      });
       this.eventEmitter.emit('persistence:error', {
         error: persistenceError,
         operation: 'deleteMessagesByConversationId',
@@ -374,8 +437,17 @@ export class ChatService {
     try {
       return await this.persistenceAdapter.getConversation(id);
     } catch (error) {
-      const persistenceError = error instanceof PersistenceError ? error : new PersistenceError('Failed to load conversation', error instanceof Error ? error : undefined);
-      this.logger.error('Persistence error: getConversation', { error: persistenceError.message, conversationId: id });
+      const persistenceError =
+        error instanceof PersistenceError
+          ? error
+          : new PersistenceError(
+              'Failed to load conversation',
+              error instanceof Error ? error : undefined
+            );
+      this.logger.error('Persistence error: getConversation', {
+        error: persistenceError.message,
+        conversationId: id,
+      });
       this.eventEmitter.emit('persistence:error', {
         error: persistenceError,
         operation: 'getConversation',
@@ -391,8 +463,16 @@ export class ChatService {
     try {
       return await this.persistenceAdapter.listConversations();
     } catch (error) {
-      const persistenceError = error instanceof PersistenceError ? error : new PersistenceError('Failed to list conversations', error instanceof Error ? error : undefined);
-      this.logger.error('Persistence error: listConversations', { error: persistenceError.message });
+      const persistenceError =
+        error instanceof PersistenceError
+          ? error
+          : new PersistenceError(
+              'Failed to list conversations',
+              error instanceof Error ? error : undefined
+            );
+      this.logger.error('Persistence error: listConversations', {
+        error: persistenceError.message,
+      });
       this.eventEmitter.emit('persistence:error', {
         error: persistenceError,
         operation: 'listConversations',
@@ -407,8 +487,17 @@ export class ChatService {
     try {
       return await this.persistenceAdapter.getMessagesByConversationId(conversationId);
     } catch (error) {
-      const persistenceError = error instanceof PersistenceError ? error : new PersistenceError('Failed to load messages', error instanceof Error ? error : undefined);
-      this.logger.error('Persistence error: getMessagesByConversationId', { error: persistenceError.message, conversationId });
+      const persistenceError =
+        error instanceof PersistenceError
+          ? error
+          : new PersistenceError(
+              'Failed to load messages',
+              error instanceof Error ? error : undefined
+            );
+      this.logger.error('Persistence error: getMessagesByConversationId', {
+        error: persistenceError.message,
+        conversationId,
+      });
       this.eventEmitter.emit('persistence:error', {
         error: persistenceError,
         operation: 'getMessagesByConversationId',
@@ -596,7 +685,10 @@ export class ChatService {
     return this.messages.get(conversationId)?.get(messageId);
   }
 
-  async getMessageAsync(conversationId: ConversationId, messageId: MessageId): Promise<Message | undefined> {
+  async getMessageAsync(
+    conversationId: ConversationId,
+    messageId: MessageId
+  ): Promise<Message | undefined> {
     const cached = this.messages.get(conversationId)?.get(messageId);
     if (cached) return cached;
 
@@ -681,9 +773,11 @@ export class ChatService {
 
     // Persist asynchronously
     if (this.persistenceAdapter) {
-      this.persistMessageUpdate(messageId, updated.content, updated.status, updated.metadata).catch(() => {
-        // Error already logged
-      });
+      this.persistMessageUpdate(messageId, updated.content, updated.status, updated.metadata).catch(
+        () => {
+          // Error already logged
+        }
+      );
     }
 
     return updated;
@@ -731,10 +825,12 @@ export class ChatService {
       activeMessageId: activeMessage?.id ?? null,
       isLoading: activeMessage !== undefined,
       error: errorMessage?.content ?? null,
-    }
+    };
   }
 
-  async getConversationStateAsync(conversationId: ConversationId): Promise<ConversationState | undefined> {
+  async getConversationStateAsync(
+    conversationId: ConversationId
+  ): Promise<ConversationState | undefined> {
     const conversation = await this.getConversationAsync(conversationId);
     if (!conversation) {
       return undefined;
@@ -750,7 +846,7 @@ export class ChatService {
       activeMessageId: activeMessage?.id ?? null,
       isLoading: activeMessage !== undefined,
       error: errorMessage?.content ?? null,
-    }
+    };
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await
@@ -1080,7 +1176,9 @@ export class ChatService {
     }
   }
 
-  private getAvailableToolDefinitions(modelMetadata: { capabilities: ModelCapabilities }): readonly ModelToolDefinition[] {
+  private getAvailableToolDefinitions(modelMetadata: {
+    capabilities: ModelCapabilities;
+  }): readonly ModelToolDefinition[] {
     if (!this.toolRegistry || !modelMetadata.capabilities.toolCalling) {
       return [];
     }
@@ -1127,8 +1225,14 @@ export class ChatService {
     let iteration = 0;
     let totalToolCalls = 0;
     let accumulatedContent = '';
-    let currentRequest = this.buildModelRequest(conversationId, modelMetadata.modelId, options.systemPrompt, toolDefinitions, options.parameters);
-    
+    let currentRequest = this.buildModelRequest(
+      conversationId,
+      modelMetadata.modelId,
+      options.systemPrompt,
+      toolDefinitions,
+      options.parameters
+    );
+
     // Shared execution turn for the complete ChatService interaction.
     // Created lazily when the first tool calls need execution.
     // Disposed in the finally block to ensure the 120-second deadline spans all model/tool cycles.
@@ -1140,17 +1244,36 @@ export class ChatService {
 
         // Check for cancellation before each iteration
         if (signal.aborted || this._isDisposed || !this.activeRequests.has(requestId)) {
-          this.logger.info('Tool calling loop cancelled', { conversationId, messageId, requestId, iteration });
+          this.logger.info('Tool calling loop cancelled', {
+            conversationId,
+            messageId,
+            requestId,
+            iteration,
+          });
           this.updateMessage(conversationId, messageId, { status: 'cancelled' });
           return;
         }
 
-        this.logger.debug('Model request iteration', { conversationId, messageId, requestId, iteration, hasTools });
+        this.logger.debug('Model request iteration', {
+          conversationId,
+          messageId,
+          requestId,
+          iteration,
+          hasTools,
+        });
 
         // Execute model request
         let response: ModelResponse;
         try {
-          response = await this.executeModelRequest(provider, currentRequest, conversationId, messageId, signal, requestId, accumulatedContent);
+          response = await this.executeModelRequest(
+            provider,
+            currentRequest,
+            conversationId,
+            messageId,
+            signal,
+            requestId,
+            accumulatedContent
+          );
         } catch (error) {
           if (signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
             throw error;
@@ -1160,7 +1283,11 @@ export class ChatService {
 
         // Process the response
         if (!response.choices || response.choices.length === 0) {
-          this.logger.warn('Model response has no choices', { conversationId, messageId, requestId });
+          this.logger.warn('Model response has no choices', {
+            conversationId,
+            messageId,
+            requestId,
+          });
           break;
         }
         const choice = response.choices[0]!;
@@ -1187,7 +1314,7 @@ export class ChatService {
             // Execute only the calls that fit within the limit
             const allowedCalls = toolCalls.slice(0, maxCallsPerTurn - totalToolCalls);
             const truncatedCalls = toolCalls.slice(maxCallsPerTurn - totalToolCalls);
-            
+
             // Store the assistant message with all tool calls (for history)
             this.updateMessage(conversationId, messageId, {
               content: accumulatedContent + String(choice.message.content ?? ''),
@@ -1217,14 +1344,20 @@ export class ChatService {
             for (const truncatedCall of truncatedCalls) {
               const failureResult = {
                 kind: 'failure' as const,
-                error: createToolError(ToolErrorCode.TOOL_RESOURCE_LIMIT, `Total tool call limit (${maxCallsPerTurn}) exceeded`, {
-                  toolName: truncatedCall.name,
-                  retryable: false,
-                }),
+                error: createToolError(
+                  ToolErrorCode.TOOL_RESOURCE_LIMIT,
+                  `Total tool call limit (${maxCallsPerTurn}) exceeded`,
+                  {
+                    toolName: truncatedCall.name,
+                    retryable: false,
+                  }
+                ),
                 truncated: false,
                 executionMs: 0,
               };
-              this.appendToolResults(conversationId, [{ toolCall: truncatedCall, result: failureResult }]);
+              this.appendToolResults(conversationId, [
+                { toolCall: truncatedCall, result: failureResult },
+              ]);
             }
 
             // Stop further iterations since we've hit the limit
@@ -1280,7 +1413,13 @@ export class ChatService {
           }
 
           // Build new request with tool results for next iteration
-          currentRequest = this.buildModelRequest(conversationId, modelMetadata.modelId, options.systemPrompt, toolDefinitions, options.parameters);
+          currentRequest = this.buildModelRequest(
+            conversationId,
+            modelMetadata.modelId,
+            options.systemPrompt,
+            toolDefinitions,
+            options.parameters
+          );
           accumulatedContent = ''; // Reset accumulated content for next response
           continue;
         }
@@ -1345,10 +1484,25 @@ export class ChatService {
 
     if (supportsStreaming && !request.tools) {
       // Use streaming for requests without tools
-      return this.executeStreamingProvider(provider, request, conversationId, messageId, signal, requestId, accumulatedContent);
+      return this.executeStreamingProvider(
+        provider,
+        request,
+        conversationId,
+        messageId,
+        signal,
+        requestId,
+        accumulatedContent
+      );
     } else if (typeof provider.execute === 'function') {
       // Use non-streaming for requests with tools or when streaming not available
-      return this.executeNonStreamingProvider(provider, request, conversationId, messageId, signal, requestId);
+      return this.executeNonStreamingProvider(
+        provider,
+        request,
+        conversationId,
+        messageId,
+        signal,
+        requestId
+      );
     } else {
       throw new Error('Provider does not implement execute or executeStream');
     }
@@ -1427,14 +1581,16 @@ export class ChatService {
         finalResponse = {
           id: `response-${Date.now()}`,
           model: request.model,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: streamAccumulatedContent,
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: streamAccumulatedContent,
+              },
+              finishReason: event.finishReason as FinishReason,
             },
-            finishReason: event.finishReason as FinishReason,
-          }],
+          ],
           usage: event.usage ?? { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
           finishReason: event.finishReason as FinishReason,
         };
@@ -1489,14 +1645,16 @@ export class ChatService {
         finalResponse = {
           id: `response-${Date.now()}`,
           model: request.model,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: streamAccumulatedContent,
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: streamAccumulatedContent,
+              },
+              finishReason: 'stop',
             },
-            finishReason: 'stop',
-          }],
+          ],
           usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
           finishReason: 'stop',
         };
@@ -1583,10 +1741,14 @@ export class ChatService {
         toolCall,
         result: {
           kind: 'failure' as const,
-          error: createToolError(ToolErrorCode.TOOL_EXECUTION_FAILED, 'Tool execution service not configured', {
-            toolName: toolCall.name,
-            retryable: false,
-          }),
+          error: createToolError(
+            ToolErrorCode.TOOL_EXECUTION_FAILED,
+            'Tool execution service not configured',
+            {
+              toolName: toolCall.name,
+              retryable: false,
+            }
+          ),
           truncated: false,
           executionMs: 0,
         },
@@ -1605,10 +1767,14 @@ export class ChatService {
           toolCall,
           result: {
             kind: 'failure',
-            error: createToolError(ToolErrorCode.TOOL_INVALID_ARGUMENTS, `Invalid tool call: missing id or name`, {
-              toolName: toolCall.name ?? 'unknown',
-              retryable: false,
-            }),
+            error: createToolError(
+              ToolErrorCode.TOOL_INVALID_ARGUMENTS,
+              `Invalid tool call: missing id or name`,
+              {
+                toolName: toolCall.name ?? 'unknown',
+                retryable: false,
+              }
+            ),
             truncated: false,
             executionMs: 0,
           },
@@ -1622,10 +1788,14 @@ export class ChatService {
           toolCall,
           result: {
             kind: 'failure',
-            error: createToolError(ToolErrorCode.TOOL_INVALID_ARGUMENTS, `Duplicate tool call ID: ${toolCall.id}`, {
-              toolName: toolCall.name,
-              retryable: false,
-            }),
+            error: createToolError(
+              ToolErrorCode.TOOL_INVALID_ARGUMENTS,
+              `Duplicate tool call ID: ${toolCall.id}`,
+              {
+                toolName: toolCall.name,
+                retryable: false,
+              }
+            ),
             truncated: false,
             executionMs: 0,
           },
@@ -1640,10 +1810,14 @@ export class ChatService {
           toolCall,
           result: {
             kind: 'failure',
-            error: createToolError(ToolErrorCode.TOOL_NOT_FOUND, `Tool '${toolCall.name}' is not registered`, {
-              toolName: toolCall.name,
-              retryable: false,
-            }),
+            error: createToolError(
+              ToolErrorCode.TOOL_NOT_FOUND,
+              `Tool '${toolCall.name}' is not registered`,
+              {
+                toolName: toolCall.name,
+                retryable: false,
+              }
+            ),
             truncated: false,
             executionMs: 0,
           },
@@ -1660,9 +1834,11 @@ export class ChatService {
     // Execute valid calls through ToolExecutionService
     if (validCalls.length > 0) {
       // Use shared turn if provided, otherwise create a new one (fallback for edge cases)
-      const turn = sharedTurn ?? this.toolExecutionService.createTurn({ id: `${requestId}-turn-${Date.now()}` });
+      const turn =
+        sharedTurn ??
+        this.toolExecutionService.createTurn({ id: `${requestId}-turn-${Date.now()}` });
       const shouldDisposeTurn = !sharedTurn; // Only dispose if we created it
-      
+
       // Create execution context
       const context: ToolExecutionContext = {
         signal,
@@ -1686,16 +1862,20 @@ export class ChatService {
             for (const call of batch) {
               executionResults.push({
                 kind: 'failure',
-                error: createToolError(ToolErrorCode.TOOL_EXECUTION_FAILED, `Tool execution failed: ${error instanceof Error ? error.message : String(error)}`, {
-                  toolName: call.toolName,
-                  retryable: false,
-                }),
+                error: createToolError(
+                  ToolErrorCode.TOOL_EXECUTION_FAILED,
+                  `Tool execution failed: ${error instanceof Error ? error.message : String(error)}`,
+                  {
+                    toolName: call.toolName,
+                    retryable: false,
+                  }
+                ),
                 truncated: false,
                 executionMs: 0,
               });
             }
           }
-          
+
           // Check for cancellation between batches
           if (signal.aborted || this._isDisposed || !this.activeRequests.has(requestId)) {
             break;
@@ -1715,7 +1895,7 @@ export class ChatService {
         if (existingResult) {
           continue; // Already has a validation error result
         }
-        
+
         if (validIndex < executionResults.length) {
           results.push({
             toolCall,
@@ -1727,10 +1907,14 @@ export class ChatService {
             toolCall,
             result: {
               kind: 'failure',
-              error: createToolError(ToolErrorCode.TOOL_EXECUTION_FAILED, `Tool '${toolCall.name}' execution returned no result`, {
-                toolName: toolCall.name,
-                retryable: false,
-              }),
+              error: createToolError(
+                ToolErrorCode.TOOL_EXECUTION_FAILED,
+                `Tool '${toolCall.name}' execution returned no result`,
+                {
+                  toolName: toolCall.name,
+                  retryable: false,
+                }
+              ),
               truncated: false,
               executionMs: 0,
             },
@@ -1740,19 +1924,24 @@ export class ChatService {
     }
 
     // Ensure all tool calls have results (in order)
-    const orderedResults = toolCalls.map(toolCall => 
-      results.find(r => r.toolCall.id === toolCall.id) ?? {
-        toolCall,
-        result: {
-          kind: 'failure' as const,
-          error: createToolError(ToolErrorCode.TOOL_EXECUTION_FAILED, `Tool '${toolCall.name}' execution returned no result`, {
-            toolName: toolCall.name,
-            retryable: false,
-          }),
-          truncated: false,
-          executionMs: 0,
-        },
-      }
+    const orderedResults = toolCalls.map(
+      toolCall =>
+        results.find(r => r.toolCall.id === toolCall.id) ?? {
+          toolCall,
+          result: {
+            kind: 'failure' as const,
+            error: createToolError(
+              ToolErrorCode.TOOL_EXECUTION_FAILED,
+              `Tool '${toolCall.name}' execution returned no result`,
+              {
+                toolName: toolCall.name,
+                retryable: false,
+              }
+            ),
+            truncated: false,
+            executionMs: 0,
+          },
+        }
     );
 
     return orderedResults;
@@ -2008,7 +2197,7 @@ export class ChatService {
     // that an operation has settled.
     const timeoutMs = 1000;
     const timeoutPromise = new Promise<void>(resolve => setTimeout(resolve, timeoutMs));
-    // Wait for all streams to settle, but with a timeout. 
+    // Wait for all streams to settle, but with a timeout.
     // If timeout expires, we still wait for all streams to settle in the background
     // but don't block disposal indefinitely.
     // Wait for all streams to settle (their promises resolve/reject after cancellation),

@@ -252,7 +252,7 @@ export interface TrustedAuthorizationVerifier {
  *      Phase 10 `TrustedDecisionProvider`, wired to a real confirmation UI
  *      in Stage F) to establish a genuine user decision. The provider's
  *      confirmed decision, boundary, and timestamps come from the provider,
-   *      never from the model or caller, so a caller cannot forge a user
+ *      never from the model or caller, so a caller cannot forge a user
  *      decision. A cancelled, timed-out, or unavailable provider yields no
  *      decision and Stage E fails closed (no capability is created).
  *   3. Produce or retrieve the verified authorization capability.

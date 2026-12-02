@@ -1,5 +1,21 @@
-import type { IPersistencePort, Conversation as PersistenceConversation, CreateConversationInput, UpdateConversationInput, Message as PersistenceMessage, CreateMessageInput, UpdateMessageInput, ConversationResult, MessageResult } from '@nexipi/persistence';
-import type { ConversationId, MessageId, Conversation, Message, MessageStatus } from '@nexipi/shared';
+import type {
+  IPersistencePort,
+  Conversation as PersistenceConversation,
+  CreateConversationInput,
+  UpdateConversationInput,
+  Message as PersistenceMessage,
+  CreateMessageInput,
+  UpdateMessageInput,
+  ConversationResult,
+  MessageResult,
+} from '@nexipi/persistence';
+import type {
+  ConversationId,
+  MessageId,
+  Conversation,
+  Message,
+  MessageStatus,
+} from '@nexipi/shared';
 import { PersistenceError } from '@nexipi/persistence';
 
 export interface PersistenceAdapterOptions {
@@ -28,7 +44,11 @@ export class PersistenceAdapter {
     this.port.dispose();
   }
 
-  private toPersistenceConversation(input: Conversation, createdAt?: number, updatedAt?: number): CreateConversationInput {
+  private toPersistenceConversation(
+    input: Conversation,
+    createdAt?: number,
+    updatedAt?: number
+  ): CreateConversationInput {
     return {
       id: input.id,
       workspaceId: this.workspaceId,
@@ -94,7 +114,11 @@ export class PersistenceAdapter {
     return result.message;
   }
 
-  async createConversation(conversation: Conversation, createdAt?: number, updatedAt?: number): Promise<Conversation> {
+  async createConversation(
+    conversation: Conversation,
+    createdAt?: number,
+    updatedAt?: number
+  ): Promise<Conversation> {
     const input = this.toPersistenceConversation(conversation, createdAt, updatedAt);
     const result = await this.port.createConversation(input);
     return this.fromPersistenceConversation(this.handleConversationResult(result));
@@ -113,10 +137,14 @@ export class PersistenceAdapter {
     if (result.error) {
       throw result.error;
     }
-    return result.conversations.map((c) => this.fromPersistenceConversation(c));
+    return result.conversations.map(c => this.fromPersistenceConversation(c));
   }
 
-  async updateConversation(id: ConversationId, title?: string, metadata?: Record<string, unknown>): Promise<Conversation> {
+  async updateConversation(
+    id: ConversationId,
+    title?: string,
+    metadata?: Record<string, unknown>
+  ): Promise<Conversation> {
     const input: UpdateConversationInput = {};
     if (title !== undefined) input.title = title;
     if (metadata !== undefined) input.metadata = metadata;
@@ -151,10 +179,15 @@ export class PersistenceAdapter {
     if (result.error) {
       throw result.error;
     }
-    return result.messages.map((m) => this.fromPersistenceMessage(m));
+    return result.messages.map(m => this.fromPersistenceMessage(m));
   }
 
-  async updateMessage(id: MessageId, content?: string, status?: MessageStatus, metadata?: Record<string, unknown>): Promise<Message> {
+  async updateMessage(
+    id: MessageId,
+    content?: string,
+    status?: MessageStatus,
+    metadata?: Record<string, unknown>
+  ): Promise<Message> {
     const input: UpdateMessageInput = {};
     if (content !== undefined) input.content = content;
     if (status !== undefined) input.status = status;

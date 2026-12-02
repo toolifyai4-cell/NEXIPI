@@ -11,12 +11,7 @@ import { validateModelToolDefinition, ToolMetadataSchema } from './schemas.js';
  * `z.ZodTypeAny` and collapses to `any`, so it is not used here directly.
  */
 type ToolJsonSchema =
-  | string
-  | number
-  | boolean
-  | null
-  | ToolJsonSchema[]
-  | { [key: string]: ToolJsonSchema };
+  string | number | boolean | null | ToolJsonSchema[] | { [key: string]: ToolJsonSchema };
 
 /**
  * Validates an internal executable tool definition before it is registered.
@@ -81,7 +76,11 @@ function toJsonSchema(schema: unknown, seen = new WeakSet<object>()): ToolJsonSc
   const def = record['_def'] as Record<string, unknown> | undefined;
   const typeName = def === undefined ? undefined : def['typeName'];
   const description =
-    def === undefined ? undefined : typeof def['description'] === 'string' ? def['description'] : undefined;
+    def === undefined
+      ? undefined
+      : typeof def['description'] === 'string'
+        ? def['description']
+        : undefined;
 
   const withDescription = (schema: Record<string, unknown>): ToolJsonSchema =>
     description === undefined
@@ -142,7 +141,8 @@ function toJsonSchema(schema: unknown, seen = new WeakSet<object>()): ToolJsonSc
       const valueSchema = def === undefined ? undefined : def['valueSchema'];
       return withDescription({
         type: 'object',
-        additionalProperties: valueSchema === undefined ? {} : toJsonSchema(valueSchema as unknown, seen),
+        additionalProperties:
+          valueSchema === undefined ? {} : toJsonSchema(valueSchema as unknown, seen),
       });
     }
     case 'ZodOptional': {
@@ -164,7 +164,7 @@ function toJsonSchema(schema: unknown, seen = new WeakSet<object>()): ToolJsonSc
       const options = def === undefined ? undefined : def['options'];
       return withDescription({
         anyOf: Array.isArray(options)
-          ? options.map((option) => toJsonSchema(option as unknown, seen))
+          ? options.map(option => toJsonSchema(option as unknown, seen))
           : [{}],
       });
     }
@@ -205,7 +205,9 @@ function toJsonSchema(schema: unknown, seen = new WeakSet<object>()): ToolJsonSc
 function cloneAndFreezeDefinition(definition: ToolDefinition): ToolDefinition {
   const metadata = definition.metadata;
   const metadataCopy: ToolMetadata = {
-    capabilities: Array.isArray(metadata.capabilities) ? [...metadata.capabilities] : metadata.capabilities,
+    capabilities: Array.isArray(metadata.capabilities)
+      ? [...metadata.capabilities]
+      : metadata.capabilities,
     readOnly: metadata.readOnly,
     destructive: metadata.destructive,
     requiresWorkspace: metadata.requiresWorkspace,
@@ -224,9 +226,7 @@ function cloneAndFreezeDefinition(definition: ToolDefinition): ToolDefinition {
     name: definition.name,
     description: definition.description,
     inputSchema: definition.inputSchema,
-    ...(definition.outputSchema !== undefined
-      ? { outputSchema: definition.outputSchema }
-      : {}),
+    ...(definition.outputSchema !== undefined ? { outputSchema: definition.outputSchema } : {}),
     metadata: metadataCopy,
     // eslint-disable-next-line @typescript-eslint/unbound-method
     execute: definition.execute,
@@ -343,7 +343,7 @@ export class ToolRegistry {
    * Returns a shallow copy; the order matches registration order.
    */
   listDescriptions(): readonly ModelToolDefinition[] {
-    return Array.from(this.tools.values()).map((definition) => {
+    return Array.from(this.tools.values()).map(definition => {
       const description = {
         name: definition.name,
         description: definition.description,

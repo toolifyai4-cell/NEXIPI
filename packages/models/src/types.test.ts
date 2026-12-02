@@ -252,9 +252,7 @@ describe('types', () => {
       const message: ModelMessage = {
         role: 'assistant',
         content: '',
-        toolCalls: [
-          { id: 'call_1', name: 'test', arguments: {} },
-        ],
+        toolCalls: [{ id: 'call_1', name: 'test', arguments: {} }],
       };
 
       const result = ModelMessageSchema.safeParse(message);
@@ -746,7 +744,10 @@ describe('types', () => {
           {
             name: 'write_file',
             description: 'Write a file',
-            parameters: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } } },
+            parameters: {
+              type: 'object',
+              properties: { path: { type: 'string' }, content: { type: 'string' } },
+            },
           },
           {
             name: 'list_directory',
@@ -867,9 +868,7 @@ describe('types', () => {
       const result = ModelMessageSchema.safeParse({
         role: 'assistant',
         content: '',
-        toolCalls: [
-          { id: 'call_1', name: '', arguments: {} },
-        ],
+        toolCalls: [{ id: 'call_1', name: '', arguments: {} }],
       });
       expect(result.success).toBe(false);
     });
@@ -878,9 +877,7 @@ describe('types', () => {
       const result = ModelMessageSchema.safeParse({
         role: 'assistant',
         content: '',
-        toolCalls: [
-          { id: 'call_1', name: 'test', arguments: { fn: () => {} } },
-        ],
+        toolCalls: [{ id: 'call_1', name: 'test', arguments: { fn: () => {} } }],
       });
       expect(result.success).toBe(false);
     });

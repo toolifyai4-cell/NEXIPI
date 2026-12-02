@@ -29,9 +29,7 @@ export type ToolCategory = ToolCapability;
 export interface ToolExecutionContext {
   readonly signal: AbortSignal;
   readonly workspaceId: string | undefined;
-  readonly workspaceFolder:
-    | { readonly uri: string; readonly id: string }
-    | undefined;
+  readonly workspaceFolder: { readonly uri: string; readonly id: string } | undefined;
   readonly logger: Logger;
 }
 
@@ -47,10 +45,7 @@ export interface ToolDefinition {
   readonly inputSchema: ZodTypeAny;
   readonly outputSchema?: ZodTypeAny;
   readonly metadata: ToolMetadata;
-  execute(
-    input: unknown,
-    context: ToolExecutionContext
-  ): Promise<unknown>;
+  execute(input: unknown, context: ToolExecutionContext): Promise<unknown>;
 }
 
 /**
@@ -85,8 +80,7 @@ export interface FailedToolExecutionResult {
 }
 
 export type ToolExecutionResult<TOutput = unknown> =
-  | SuccessfulToolExecutionResult<TOutput>
-  | FailedToolExecutionResult;
+  SuccessfulToolExecutionResult<TOutput> | FailedToolExecutionResult;
 
 export interface ToolPermissionDecision {
   readonly allowed: boolean;
@@ -106,9 +100,4 @@ export interface ToolPermissionPolicy {
  * shapes. Kept separate from ToolDefinition: these contain no executable
  * functions or Zod objects and are safe to send to model providers.
  */
-export type {
-  ToolCapability,
-  JsonSchemaValue,
-  ToolMetadata,
-  ModelToolDefinition,
-};
+export type { ToolCapability, JsonSchemaValue, ToolMetadata, ModelToolDefinition };

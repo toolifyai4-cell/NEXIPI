@@ -102,12 +102,11 @@ export interface ProcessTerminationResult {
  * timeout elapses. Returns false on timeout or rejection. Does not treat
  * the timeout itself as exit confirmation.
  */
-async function waitForExitWithTimeout(
-  handle: ProcessHandle,
-  timeoutMs: number
-): Promise<boolean> {
+async function waitForExitWithTimeout(handle: ProcessHandle, timeoutMs: number): Promise<boolean> {
   return Promise.race([
-    handle.waitForExit!().then(() => true).catch(() => false),
+    handle.waitForExit!()
+      .then(() => true)
+      .catch(() => false),
     new Promise<boolean>(resolve => setTimeout(() => resolve(false), timeoutMs)),
   ]);
 }

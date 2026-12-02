@@ -129,11 +129,7 @@ describe('ChatService - Persistence Integration', () => {
     messageRepo = new SqlJsMessageRepository(foundationService.getRawDatabase());
 
     persistenceAdapter = createPersistenceAdapter({
-      persistencePort: createPersistenceService(
-        conversationRepo,
-        messageRepo,
-        foundationService
-      ),
+      persistencePort: createPersistenceService(conversationRepo, messageRepo, foundationService),
       workspaceId: 'test-workspace',
     });
 
@@ -307,7 +303,12 @@ describe('ChatService - Persistence Integration', () => {
     });
 
     it('should persist system messages', async () => {
-      const message = chatService.addMessage(conversationId, 'system', 'System prompt', 'completed');
+      const message = chatService.addMessage(
+        conversationId,
+        'system',
+        'System prompt',
+        'completed'
+      );
       expect(message).toBeDefined();
       expect(message!.role).toBe('system');
 
@@ -709,10 +710,34 @@ describe('ChatService - Persistence Integration', () => {
     it('should persist complete message lifecycle: user -> assistant streaming -> completed', async () => {
       mockStreamingProvider.executeStream = vi.fn().mockReturnValue(
         (async function* () {
-          yield { type: 'stream:delta', conversationId: '', messageId: '', delta: 'Once ', timestamp: Date.now() };
-          yield { type: 'stream:delta', conversationId: '', messageId: '', delta: 'upon ', timestamp: Date.now() };
-          yield { type: 'stream:delta', conversationId: '', messageId: '', delta: 'a time...', timestamp: Date.now() };
-          yield { type: 'stream:complete', conversationId: '', messageId: '', finishReason: 'stop', timestamp: Date.now() };
+          yield {
+            type: 'stream:delta',
+            conversationId: '',
+            messageId: '',
+            delta: 'Once ',
+            timestamp: Date.now(),
+          };
+          yield {
+            type: 'stream:delta',
+            conversationId: '',
+            messageId: '',
+            delta: 'upon ',
+            timestamp: Date.now(),
+          };
+          yield {
+            type: 'stream:delta',
+            conversationId: '',
+            messageId: '',
+            delta: 'a time...',
+            timestamp: Date.now(),
+          };
+          yield {
+            type: 'stream:complete',
+            conversationId: '',
+            messageId: '',
+            finishReason: 'stop',
+            timestamp: Date.now(),
+          };
         })()
       );
 
@@ -736,8 +761,20 @@ describe('ChatService - Persistence Integration', () => {
       // First, create a failed message
       mockStreamingProvider.executeStream = vi.fn().mockReturnValue(
         (async function* () {
-          yield { type: 'stream:delta', conversationId: '', messageId: '', delta: 'Error ', timestamp: Date.now() };
-          yield { type: 'stream:error', conversationId: '', messageId: '', error: { code: 'ERROR', message: 'Failed', retryable: true }, timestamp: Date.now() };
+          yield {
+            type: 'stream:delta',
+            conversationId: '',
+            messageId: '',
+            delta: 'Error ',
+            timestamp: Date.now(),
+          };
+          yield {
+            type: 'stream:error',
+            conversationId: '',
+            messageId: '',
+            error: { code: 'ERROR', message: 'Failed', retryable: true },
+            timestamp: Date.now(),
+          };
         })()
       );
 
@@ -756,8 +793,20 @@ describe('ChatService - Persistence Integration', () => {
       // Now retry with success - retryMessage resets the original message to 'pending' and creates a new one
       mockStreamingProvider.executeStream = vi.fn().mockReturnValue(
         (async function* () {
-          yield { type: 'stream:delta', conversationId: '', messageId: '', delta: 'Success!', timestamp: Date.now() };
-          yield { type: 'stream:complete', conversationId: '', messageId: '', finishReason: 'stop', timestamp: Date.now() };
+          yield {
+            type: 'stream:delta',
+            conversationId: '',
+            messageId: '',
+            delta: 'Success!',
+            timestamp: Date.now(),
+          };
+          yield {
+            type: 'stream:complete',
+            conversationId: '',
+            messageId: '',
+            finishReason: 'stop',
+            timestamp: Date.now(),
+          };
         })()
       );
 
@@ -797,20 +846,48 @@ describe('ChatService - Persistence Integration', () => {
 
       let resolveFirst: () => void;
       let resolveSecond: () => void;
-      const firstPromise = new Promise<void>(resolve => { resolveFirst = resolve; });
-      const secondPromise = new Promise<void>(resolve => { resolveSecond = resolve; });
+      const firstPromise = new Promise<void>(resolve => {
+        resolveFirst = resolve;
+      });
+      const secondPromise = new Promise<void>(resolve => {
+        resolveSecond = resolve;
+      });
 
       let requestCount = 0;
       mockStreamingProvider.executeStream = vi.fn().mockImplementation(async function* () {
         const thisRequest = ++requestCount;
         if (thisRequest === 1) {
-          yield { type: 'stream:delta', conversationId: '', messageId: '', delta: 'First ', timestamp: Date.now() };
+          yield {
+            type: 'stream:delta',
+            conversationId: '',
+            messageId: '',
+            delta: 'First ',
+            timestamp: Date.now(),
+          };
           await firstPromise;
-          yield { type: 'stream:complete', conversationId: '', messageId: '', finishReason: 'stop', timestamp: Date.now() };
+          yield {
+            type: 'stream:complete',
+            conversationId: '',
+            messageId: '',
+            finishReason: 'stop',
+            timestamp: Date.now(),
+          };
         } else {
-          yield { type: 'stream:delta', conversationId: '', messageId: '', delta: 'Second ', timestamp: Date.now() };
+          yield {
+            type: 'stream:delta',
+            conversationId: '',
+            messageId: '',
+            delta: 'Second ',
+            timestamp: Date.now(),
+          };
           await secondPromise;
-          yield { type: 'stream:complete', conversationId: '', messageId: '', finishReason: 'stop', timestamp: Date.now() };
+          yield {
+            type: 'stream:complete',
+            conversationId: '',
+            messageId: '',
+            finishReason: 'stop',
+            timestamp: Date.now(),
+          };
         }
       });
 

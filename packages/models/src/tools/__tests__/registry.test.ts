@@ -2,11 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { z } from 'zod';
 import { ToolRegistry, createToolRegistry } from '../registry.js';
 import { ToolExecutor } from '../executor.js';
-import {
-  ToolErrorCode,
-  ToolError,
-  isToolErrorCode,
-} from '../errors.js';
+import { ToolErrorCode, ToolError, isToolErrorCode } from '../errors.js';
 import { validateModelToolDefinition, type ModelToolDefinition } from '../schemas.js';
 import type { ToolDefinition, ToolExecutionContext } from '../types.js';
 import { createNoopLogger } from '@nexipi/core';
@@ -81,12 +77,10 @@ describe('ToolRegistry', () => {
 
       expect(() => registry.register(null as unknown as ToolDefinition)).toThrow();
       expect(() => registry.register({} as unknown as ToolDefinition)).toThrow();
-      expect(() =>
-        registry.register(makeDefinition({ name: '' }))
-      ).toThrow(/non-empty 'name'/);
-      expect(() =>
-        registry.register(makeDefinition({ description: '' }))
-      ).toThrow(/non-empty 'description'/);
+      expect(() => registry.register(makeDefinition({ name: '' }))).toThrow(/non-empty 'name'/);
+      expect(() => registry.register(makeDefinition({ description: '' }))).toThrow(
+        /non-empty 'description'/
+      );
       expect(() =>
         registry.register(makeDefinition({ inputSchema: {} as unknown as typeof z.ZodTypeAny }))
       ).toThrow(/inputSchema/);
@@ -95,7 +89,16 @@ describe('ToolRegistry', () => {
       ).toThrow(/outputSchema/);
       expect(() =>
         registry.register(
-          makeDefinition({ metadata: { capabilities: ['delete'] as const, readOnly: true, destructive: false, requiresWorkspace: false, idempotent: false, version: '1.0.0' } })
+          makeDefinition({
+            metadata: {
+              capabilities: ['delete'] as const,
+              readOnly: true,
+              destructive: false,
+              requiresWorkspace: false,
+              idempotent: false,
+              version: '1.0.0',
+            },
+          })
         )
       ).toThrow();
       expect(() =>
@@ -411,7 +414,9 @@ describe('ToolRegistry', () => {
 
     it('should represent unsupported Zod constructs as an empty schema', () => {
       const registry = new ToolRegistry();
-      registry.register(makeDefinition({ inputSchema: z.function({ args: [], returns: z.void() }) }));
+      registry.register(
+        makeDefinition({ inputSchema: z.function({ args: [], returns: z.void() }) })
+      );
 
       const [description] = registry.listDescriptions();
       expect(description.parameters).toEqual({});

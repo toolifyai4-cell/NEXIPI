@@ -309,7 +309,7 @@ export class TerminalExecutionService {
           this.failEntry(
             entry,
             TerminalErrorCode.TERMINAL_INVALID_REQUEST,
-            'Terminal execution requires a trusted authorization verifier',
+            'Terminal execution requires a trusted authorization verifier'
           );
           return;
         }
@@ -331,13 +331,13 @@ export class TerminalExecutionService {
 
         const authorized = await this.trustedAuthorizationVerifier.verify(
           request.trustedAuthorization,
-          binding,
+          binding
         );
         if (!authorized) {
           this.failEntry(
             entry,
             TerminalErrorCode.TERMINAL_INVALID_REQUEST,
-            'Execution is not authorized by a trusted user decision',
+            'Execution is not authorized by a trusted user decision'
           );
           return;
         }
@@ -351,7 +351,7 @@ export class TerminalExecutionService {
           try {
             await this.workspaceBoundaryValidator.validate(
               validated.command.workingDirectory,
-              validated.command.workspaceId,
+              validated.command.workspaceId
             );
           } catch (error) {
             if (isTerminalError(error)) {
@@ -361,9 +361,9 @@ export class TerminalExecutionService {
             this.failEntry(
               entry,
               TerminalErrorCode.TERMINAL_INVALID_REQUEST,
-              `Working directory is not authorized: ${error instanceof Error
-                ? error.message
-                : String(error)}`
+              `Working directory is not authorized: ${
+                error instanceof Error ? error.message : String(error)
+              }`
             );
             return;
           }
@@ -462,10 +462,7 @@ export class TerminalExecutionService {
     // Initiate asynchronous process-tree termination for actual cleanup.
     // The promise is tracked so dispose() can await outstanding terminations.
     if (entry.processHandle !== null) {
-      entry.terminationPromise = terminateProcessTree(
-        entry.processHandle,
-        this.killProcessTreeFn
-      );
+      entry.terminationPromise = terminateProcessTree(entry.processHandle, this.killProcessTreeFn);
       void entry.terminationPromise;
     }
 
@@ -487,8 +484,7 @@ export class TerminalExecutionService {
       return;
     }
 
-    const state: TerminalLifecycleState =
-      reason === 'timeout' ? 'timed-out' : 'cancelled';
+    const state: TerminalLifecycleState = reason === 'timeout' ? 'timed-out' : 'cancelled';
     entry.state = state;
 
     const startedAt = entry.processHandle !== null ? Date.now() : null;

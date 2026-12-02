@@ -2,11 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { z } from 'zod';
 import { ToolRegistry } from '../registry.js';
 import { ToolExecutor } from '../executor.js';
-import {
-  ToolErrorCode,
-  ToolError,
-  isToolErrorCode,
-} from '../errors.js';
+import { ToolErrorCode, ToolError, isToolErrorCode } from '../errors.js';
 import type { ToolDefinition, ToolExecutionContext, ToolPermissionPolicy } from '../types.js';
 import { createNoopLogger } from '@nexipi/core';
 
@@ -96,9 +92,7 @@ describe('ToolExecutor', () => {
           inputSchema: z.preprocess((value: unknown) => String(value), z.string()),
         })
       );
-      const executeMock = (registry.get('read_file').execute as unknown) as ReturnType<
-        typeof vi.fn
-      >;
+      const executeMock = registry.get('read_file').execute as unknown as ReturnType<typeof vi.fn>;
 
       await executeTool(executor, 42, makeContext());
 
@@ -141,9 +135,7 @@ describe('ToolExecutor', () => {
       const denyingExecutor = new ToolExecutor(registry, {
         permissionPolicy: policy,
       });
-      const executeMock = (registry.get('read_file').execute as unknown) as ReturnType<
-        typeof vi.fn
-      >;
+      const executeMock = registry.get('read_file').execute as unknown as ReturnType<typeof vi.fn>;
 
       const result = await executeTool(denyingExecutor, { uri: 'file:///a.txt' }, makeContext());
 
@@ -161,9 +153,7 @@ describe('ToolExecutor', () => {
         evaluate: vi.fn().mockRejectedValue(new Error('policy boom with sk-policy-secret')),
       };
       const failingExecutor = new ToolExecutor(registry, { permissionPolicy: policy });
-      const executeMock = (registry.get('read_file').execute as unknown) as ReturnType<
-        typeof vi.fn
-      >;
+      const executeMock = registry.get('read_file').execute as unknown as ReturnType<typeof vi.fn>;
 
       const result = await executeTool(failingExecutor, { uri: 'file:///a.txt' }, makeContext());
 
@@ -190,9 +180,7 @@ describe('ToolExecutor', () => {
 
   describe('input validation', () => {
     it('should return TOOL_INVALID_ARGUMENTS for invalid input without executing', async () => {
-      const executeMock = (registry.get('read_file').execute as unknown) as ReturnType<
-        typeof vi.fn
-      >;
+      const executeMock = registry.get('read_file').execute as unknown as ReturnType<typeof vi.fn>;
 
       const result = await executeTool(executor, { uri: 123 }, makeContext());
 
@@ -205,7 +193,11 @@ describe('ToolExecutor', () => {
     });
 
     it('should not leak raw arguments into the invalid-arguments error', async () => {
-      const result = await executeTool(executor, { uri: 123, secret: 'sk-arg-secret' }, makeContext());
+      const result = await executeTool(
+        executor,
+        { uri: 123, secret: 'sk-arg-secret' },
+        makeContext()
+      );
 
       expect(result.kind).toBe('failure');
       if (result.kind === 'failure') {
@@ -218,9 +210,7 @@ describe('ToolExecutor', () => {
 
   describe('cancellation', () => {
     it('should respect an already-aborted signal and not execute', async () => {
-      const executeMock = (registry.get('read_file').execute as unknown) as ReturnType<
-        typeof vi.fn
-      >;
+      const executeMock = registry.get('read_file').execute as unknown as ReturnType<typeof vi.fn>;
 
       const result = await executeTool(executor, { uri: 'file:///a.txt' }, makeContext(true));
 
@@ -281,7 +271,9 @@ describe('ToolExecutor', () => {
         registry.unregister('read_file');
         registry.register(
           makeDefinition({
-            execute: vi.fn().mockRejectedValue(new ToolError(code, 'tool error', { toolName: 'read_file' })),
+            execute: vi
+              .fn()
+              .mockRejectedValue(new ToolError(code, 'tool error', { toolName: 'read_file' })),
           })
         );
         const result = await executeTool(executor, { uri: 'file:///a.txt' }, makeContext());
@@ -335,7 +327,7 @@ describe('ToolExecutor', () => {
       registry.unregister('read_file');
       registry.register(
         makeDefinition({
-          outputSchema: z.string().transform((value) => value.toUpperCase()),
+          outputSchema: z.string().transform(value => value.toUpperCase()),
           execute: vi.fn().mockResolvedValue('hello'),
         })
       );
@@ -384,9 +376,12 @@ describe('ToolExecutor', () => {
     it('should not log raw arguments or output by default', async () => {
       const logMock = vi.fn();
       const loggedExecutor = new ToolExecutor(registry, {
-        logger: { debug: logMock, info: logMock, warn: logMock, error: logMock } as unknown as ReturnType<
-          typeof createNoopLogger
-        >,
+        logger: {
+          debug: logMock,
+          info: logMock,
+          warn: logMock,
+          error: logMock,
+        } as unknown as ReturnType<typeof createNoopLogger>,
       });
 
       await executeTool(

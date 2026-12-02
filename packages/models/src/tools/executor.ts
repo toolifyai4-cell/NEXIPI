@@ -1,9 +1,5 @@
 import { createNoopLogger, type Logger } from '@nexipi/core';
-import {
-  ToolErrorCode,
-  createToolError,
-  isToolError,
-} from './errors.js';
+import { ToolErrorCode, createToolError, isToolError } from './errors.js';
 import type {
   ToolDefinition,
   ToolExecutionContext,
@@ -155,9 +151,7 @@ export class ToolExecutor {
         kind: 'failure',
         error: createToolError(
           ToolErrorCode.TOOL_PERMISSION_DENIED,
-          `Permission denied for tool '${name}'${
-            decision.reason ? `: ${decision.reason}` : ''
-          }`,
+          `Permission denied for tool '${name}'${decision.reason ? `: ${decision.reason}` : ''}`,
           { toolName: name }
         ),
         truncated: false,
@@ -177,9 +171,13 @@ export class ToolExecutor {
       if (!parsed.success) {
         return {
           kind: 'failure',
-          error: createToolError(ToolErrorCode.TOOL_INVALID_RESULT, `Tool '${name}' returned invalid output`, {
-            toolName: name,
-          }),
+          error: createToolError(
+            ToolErrorCode.TOOL_INVALID_RESULT,
+            `Tool '${name}' returned invalid output`,
+            {
+              toolName: name,
+            }
+          ),
           truncated: false,
           executionMs: elapsed(startMs),
         };
@@ -241,24 +239,16 @@ export class ToolExecutor {
 
     return {
       kind: 'failure',
-      error: createToolError(
-        ToolErrorCode.TOOL_EXECUTION_FAILED,
-        `Tool '${name}' failed`,
-        {
-          toolName: name,
-          cause: error instanceof Error ? error : undefined,
-        }
-      ),
+      error: createToolError(ToolErrorCode.TOOL_EXECUTION_FAILED, `Tool '${name}' failed`, {
+        toolName: name,
+        cause: error instanceof Error ? error : undefined,
+      }),
       truncated: false,
       executionMs: elapsed(startMs),
     };
   }
 
-  private executionErrorResult(
-    name: string,
-    startMs: number,
-    error: unknown
-  ): ToolExecutionResult {
+  private executionErrorResult(name: string, startMs: number, error: unknown): ToolExecutionResult {
     if (isToolError(error)) {
       // Preserve existing ToolError codes (e.g. TOOL_TIMEOUT, TOOL_CANCELLED)
       // instead of indiscriminately reclassifying every error.

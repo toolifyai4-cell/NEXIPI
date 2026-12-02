@@ -8,10 +8,7 @@ import {
   DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG,
   validateToolExecutionServiceConfig,
 } from '../index.js';
-import {
-  ToolErrorCode,
-  isToolErrorCode,
-} from '../errors.js';
+import { ToolErrorCode, isToolErrorCode } from '../errors.js';
 import type { ToolDefinition, ToolExecutionContext, ToolExecutionResult } from '../types.js';
 import { createNoopLogger } from '@nexipi/core';
 
@@ -48,7 +45,7 @@ function makeSlowTool(delayMs: number, output = { output: 'slow' }) {
   return {
     ...makeDefinition(),
     execute: vi.fn().mockImplementation(async () => {
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      await new Promise(resolve => setTimeout(resolve, delayMs));
       return output;
     }),
   };
@@ -87,7 +84,7 @@ function makeIgnoringTool() {
   return {
     ...makeDefinition(),
     execute: vi.fn().mockImplementation(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await new Promise(resolve => setTimeout(resolve, 500));
       return { output: 'ignored' };
     }),
   };
@@ -131,27 +128,45 @@ describe('ToolExecutionServiceConfig', () => {
   });
 
   it('should reject zero values', () => {
-    expect(() => validateToolExecutionServiceConfig({ maxIterationsPerTurn: 0 })).toThrow('positive integer');
-    expect(() => validateToolExecutionServiceConfig({ maxCallsPerBatch: 0 })).toThrow('positive integer');
-    expect(() => validateToolExecutionServiceConfig({ maxCallsPerTurn: 0 })).toThrow('positive integer');
-    expect(() => validateToolExecutionServiceConfig({ maxConcurrentExecutions: 0 })).toThrow('positive integer');
-    expect(() => validateToolExecutionServiceConfig({ maxExecutionTimePerToolMs: 0 })).toThrow('positive integer');
-    expect(() => validateToolExecutionServiceConfig({ maxTotalExecutionTimePerTurnMs: 0 })).toThrow('positive integer');
-    expect(() => validateToolExecutionServiceConfig({ maxQueuedCalls: 0 })).toThrow('positive integer');
+    expect(() => validateToolExecutionServiceConfig({ maxIterationsPerTurn: 0 })).toThrow(
+      'positive integer'
+    );
+    expect(() => validateToolExecutionServiceConfig({ maxCallsPerBatch: 0 })).toThrow(
+      'positive integer'
+    );
+    expect(() => validateToolExecutionServiceConfig({ maxCallsPerTurn: 0 })).toThrow(
+      'positive integer'
+    );
+    expect(() => validateToolExecutionServiceConfig({ maxConcurrentExecutions: 0 })).toThrow(
+      'positive integer'
+    );
+    expect(() => validateToolExecutionServiceConfig({ maxExecutionTimePerToolMs: 0 })).toThrow(
+      'positive integer'
+    );
+    expect(() => validateToolExecutionServiceConfig({ maxTotalExecutionTimePerTurnMs: 0 })).toThrow(
+      'positive integer'
+    );
+    expect(() => validateToolExecutionServiceConfig({ maxQueuedCalls: 0 })).toThrow(
+      'positive integer'
+    );
   });
 
   it('should reject negative values', () => {
-    expect(() => validateToolExecutionServiceConfig({ maxIterationsPerTurn: -1 })).toThrow('positive integer');
+    expect(() => validateToolExecutionServiceConfig({ maxIterationsPerTurn: -1 })).toThrow(
+      'positive integer'
+    );
   });
 
   it('should reject non-integer values', () => {
-    expect(() => validateToolExecutionServiceConfig({ maxIterationsPerTurn: 1.5 })).toThrow('positive integer');
+    expect(() => validateToolExecutionServiceConfig({ maxIterationsPerTurn: 1.5 })).toThrow(
+      'positive integer'
+    );
   });
 
   it('should reject batch limit exceeding turn limit', () => {
-    expect(() => validateToolExecutionServiceConfig({ maxCallsPerBatch: 10, maxCallsPerTurn: 5 })).toThrow(
-      "ToolExecutionService config 'maxCallsPerBatch' must not exceed 'maxCallsPerTurn'"
-    );
+    expect(() =>
+      validateToolExecutionServiceConfig({ maxCallsPerBatch: 10, maxCallsPerTurn: 5 })
+    ).toThrow("ToolExecutionService config 'maxCallsPerBatch' must not exceed 'maxCallsPerTurn'");
   });
 
   it('should accept valid maxQueuedCalls override', () => {
@@ -160,15 +175,21 @@ describe('ToolExecutionServiceConfig', () => {
   });
 
   it('should reject zero maxQueuedCalls', () => {
-    expect(() => validateToolExecutionServiceConfig({ maxQueuedCalls: 0 })).toThrow('positive integer');
+    expect(() => validateToolExecutionServiceConfig({ maxQueuedCalls: 0 })).toThrow(
+      'positive integer'
+    );
   });
 
   it('should reject negative maxQueuedCalls', () => {
-    expect(() => validateToolExecutionServiceConfig({ maxQueuedCalls: -1 })).toThrow('positive integer');
+    expect(() => validateToolExecutionServiceConfig({ maxQueuedCalls: -1 })).toThrow(
+      'positive integer'
+    );
   });
 
   it('should reject non-integer maxQueuedCalls', () => {
-    expect(() => validateToolExecutionServiceConfig({ maxQueuedCalls: 1.5 })).toThrow('positive integer');
+    expect(() => validateToolExecutionServiceConfig({ maxQueuedCalls: 1.5 })).toThrow(
+      'positive integer'
+    );
   });
 });
 
@@ -180,7 +201,9 @@ describe('ToolExecutionService', () => {
   beforeEach(() => {
     registry = new ToolRegistry();
     registry.register(makeDefinition());
-    executor = new ToolExecutor(registry, { permissionPolicy: { name: 'allow', evaluate: () => ({ allowed: true }) } });
+    executor = new ToolExecutor(registry, {
+      permissionPolicy: { name: 'allow', evaluate: () => ({ allowed: true }) },
+    });
     service = new ToolExecutionService(executor);
   });
 
@@ -244,22 +267,25 @@ describe('ToolExecutionService', () => {
     it('should reject submissions after complete', async () => {
       const turn = service.createTurn();
       turn.complete();
-      await expect(turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext()))
-        .rejects.toMatchObject({ code: ToolErrorCode.TOOL_CANCELLED });
+      await expect(
+        turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext())
+      ).rejects.toMatchObject({ code: ToolErrorCode.TOOL_CANCELLED });
     });
 
     it('should reject submissions after cancel', async () => {
       const turn = service.createTurn();
       turn.cancel();
-      await expect(turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext()))
-        .rejects.toMatchObject({ code: ToolErrorCode.TOOL_CANCELLED });
+      await expect(
+        turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext())
+      ).rejects.toMatchObject({ code: ToolErrorCode.TOOL_CANCELLED });
     });
 
     it('should reject submissions after dispose', async () => {
       const turn = service.createTurn();
       turn.dispose();
-      await expect(turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext()))
-        .rejects.toMatchObject({ code: ToolErrorCode.TOOL_CANCELLED });
+      await expect(
+        turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext())
+      ).rejects.toMatchObject({ code: ToolErrorCode.TOOL_CANCELLED });
     });
 
     it('should isolate turns from each other', async () => {
@@ -267,7 +293,10 @@ describe('ToolExecutionService', () => {
       const turn2 = service.createTurn();
       turn1.cancel();
       expect(turn2.status).toBe('active');
-      const result = await turn2.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext());
+      const result = await turn2.submitBatch(
+        [{ toolName: 'test_tool', input: { value: 'x' } }],
+        makeContext()
+      );
       expect(result[0].kind).toBe('success');
     });
   });
@@ -287,7 +316,10 @@ describe('ToolExecutionService', () => {
 
     it('should reject batch exceeding maxCallsPerBatch', async () => {
       const turn = service.createTurn();
-      const calls = Array.from({ length: 6 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls = Array.from({ length: 6 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       await expect(turn.submitBatch(calls, makeContext())).rejects.toMatchObject({
         code: ToolErrorCode.TOOL_RESOURCE_LIMIT,
       });
@@ -295,7 +327,10 @@ describe('ToolExecutionService', () => {
 
     it('should reject when turn call limit would be exceeded', async () => {
       const turn = service.createTurn();
-      const calls = Array.from({ length: 26 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls = Array.from({ length: 26 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       await expect(turn.submitBatch(calls, makeContext())).rejects.toMatchObject({
         code: ToolErrorCode.TOOL_RESOURCE_LIMIT,
       });
@@ -304,22 +339,26 @@ describe('ToolExecutionService', () => {
     it('should reject when max iterations exceeded', async () => {
       const turn = service.createTurn();
       for (let i = 0; i < 10; i++) {
-        await turn.submitBatch([{ toolName: 'test_tool', input: { value: String(i) } }], makeContext());
+        await turn.submitBatch(
+          [{ toolName: 'test_tool', input: { value: String(i) } }],
+          makeContext()
+        );
       }
-      await expect(turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext()))
-        .rejects.toMatchObject({ code: ToolErrorCode.TOOL_RESOURCE_LIMIT });
+      await expect(
+        turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext())
+      ).rejects.toMatchObject({ code: ToolErrorCode.TOOL_RESOURCE_LIMIT });
     });
 
     it('should serialize concurrent batch submissions', async () => {
       const turn = service.createTurn();
       const calls = [{ toolName: 'test_tool', input: { value: '1' } }];
-      
+
       const p1 = turn.submitBatch(calls, makeContext());
       const p2 = turn.submitBatch(calls, makeContext());
       const p3 = turn.submitBatch(calls, makeContext());
-      
+
       const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
-      
+
       expect(turn.iterationCount).toBe(3);
       expect(turn.callsSubmitted).toBe(3);
       expect(r1).toHaveLength(1);
@@ -330,32 +369,56 @@ describe('ToolExecutionService', () => {
 
   describe('concurrency and scheduling', () => {
     it('should respect global concurrency limit', async () => {
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
       const turn1 = service.createTurn();
       const turn2 = service.createTurn();
 
-      const p1 = turn1.submitBatch([{ toolName: 'test_tool', input: { value: '1' } }], makeContext());
-      const p2 = turn2.submitBatch([{ toolName: 'test_tool', input: { value: '2' } }], makeContext());
-      const p3 = turn2.submitBatch([{ toolName: 'test_tool', input: { value: '3' } }], makeContext());
-      const p4 = turn2.submitBatch([{ toolName: 'test_tool', input: { value: '4' } }], makeContext());
-      const p5 = turn2.submitBatch([{ toolName: 'test_tool', input: { value: '5' } }], makeContext());
-      const p6 = turn2.submitBatch([{ toolName: 'test_tool', input: { value: '6' } }], makeContext());
+      const p1 = turn1.submitBatch(
+        [{ toolName: 'test_tool', input: { value: '1' } }],
+        makeContext()
+      );
+      const p2 = turn2.submitBatch(
+        [{ toolName: 'test_tool', input: { value: '2' } }],
+        makeContext()
+      );
+      const p3 = turn2.submitBatch(
+        [{ toolName: 'test_tool', input: { value: '3' } }],
+        makeContext()
+      );
+      const p4 = turn2.submitBatch(
+        [{ toolName: 'test_tool', input: { value: '4' } }],
+        makeContext()
+      );
+      const p5 = turn2.submitBatch(
+        [{ toolName: 'test_tool', input: { value: '5' } }],
+        makeContext()
+      );
+      const p6 = turn2.submitBatch(
+        [{ toolName: 'test_tool', input: { value: '6' } }],
+        makeContext()
+      );
 
       // Wait for all submissions to be processed (admitted or queued)
-      await Promise.all([p1, p2, p3, p4, p5, p6].map(p => Promise.race([p, new Promise(r => setTimeout(r, 10))])));
+      await Promise.all(
+        [p1, p2, p3, p4, p5, p6].map(p => Promise.race([p, new Promise(r => setTimeout(r, 10))]))
+      );
 
       const snapshot = service.getGlobalSnapshot();
       expect(snapshot.activeExecutions).toBeLessThanOrEqual(5);
-      
+
       (globalThis as any).gateRelease!();
       await Promise.all([p1, p2, p3, p4, p5, p6]);
     });
 
     it('should queue calls when concurrency limit reached', async () => {
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
@@ -365,7 +428,10 @@ describe('ToolExecutionService', () => {
       });
 
       const turn = largeBatchService.createTurn();
-      const calls = Array.from({ length: 8 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls = Array.from({ length: 8 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       const promise = turn.submitBatch(calls, makeContext());
 
       await raceWithTimeout(Promise.race([promise, new Promise(r => setTimeout(r, 100))]), 200);
@@ -376,7 +442,7 @@ describe('ToolExecutionService', () => {
       (globalThis as any).gateRelease!();
       const results = await promise;
       expect(results).toHaveLength(8);
-      
+
       largeBatchService.dispose();
     });
 
@@ -387,7 +453,7 @@ describe('ToolExecutionService', () => {
         makeDefinition({
           execute: vi.fn().mockImplementation(async (input: { value: string }) => {
             const idx = parseInt(input.value, 10);
-            await new Promise((resolve) => setTimeout(resolve, delays[idx]));
+            await new Promise(resolve => setTimeout(resolve, delays[idx]));
             return { output: `tool-${idx}` };
           }),
         })
@@ -407,7 +473,9 @@ describe('ToolExecutionService', () => {
     });
 
     it('should recover scheduler after success', async () => {
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
@@ -416,14 +484,17 @@ describe('ToolExecutionService', () => {
       });
 
       const turn = largeBatchService.createTurn();
-      const calls = Array.from({ length: 6 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls = Array.from({ length: 6 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       const promise = turn.submitBatch(calls, makeContext());
 
       (globalThis as any).gateRelease!();
       const results = await promise;
       expect(results).toHaveLength(6);
       expect(results.every(r => r.kind === 'success')).toBe(true);
-      
+
       largeBatchService.dispose();
     });
 
@@ -441,7 +512,10 @@ describe('ToolExecutionService', () => {
       );
 
       const turn = service.createTurn();
-      const calls = Array.from({ length: 5 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls = Array.from({ length: 5 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       const results = await turn.submitBatch(calls, makeContext());
 
       expect(results).toHaveLength(5);
@@ -463,7 +537,10 @@ describe('ToolExecutionService', () => {
       registry.register(makeSlowTool(200));
 
       const turn = shortTimeoutService.createTurn();
-      const results = await turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext());
+      const results = await turn.submitBatch(
+        [{ toolName: 'test_tool', input: { value: 'x' } }],
+        makeContext()
+      );
 
       expect(results[0].kind).toBe('failure');
       if (results[0].kind === 'failure') {
@@ -482,7 +559,10 @@ describe('ToolExecutionService', () => {
       registry.register(makeSlowTool(500));
 
       const turn = shortDeadlineService.createTurn();
-      const results = await turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext());
+      const results = await turn.submitBatch(
+        [{ toolName: 'test_tool', input: { value: 'x' } }],
+        makeContext()
+      );
 
       expect(results[0].kind).toBe('failure');
       if (results[0].kind === 'failure') {
@@ -495,15 +575,24 @@ describe('ToolExecutionService', () => {
 
     it('should cancel queued calls on deadline expiry', async () => {
       const shortDeadlineService = new ToolExecutionService(executor, {
-        config: { ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG, maxTotalExecutionTimePerTurnMs: 50, maxCallsPerBatch: 10 },
+        config: {
+          ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG,
+          maxTotalExecutionTimePerTurnMs: 50,
+          maxCallsPerBatch: 10,
+        },
       });
 
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
       const turn = shortDeadlineService.createTurn();
-      const calls = Array.from({ length: 3 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls = Array.from({ length: 3 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       const promise = turn.submitBatch(calls, makeContext());
 
       await raceWithTimeout(Promise.race([promise, new Promise(r => setTimeout(r, 200))]), 300);
@@ -521,20 +610,22 @@ describe('ToolExecutionService', () => {
 
   describe('cancellation', () => {
     it('should respect external context cancellation', async () => {
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
       const controller = new AbortController();
       const context = { ...makeContext(), signal: controller.signal };
-      
+
       const turn = service.createTurn();
       const promise = turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], context);
-      
+
       // Wait for the call to start executing (gated)
       await raceWithTimeout(Promise.race([promise, new Promise(r => setTimeout(r, 10))]), 100);
       controller.abort();
-      
+
       const results = await promise;
       expect(results[0].kind).toBe('failure');
       if (results[0].kind === 'failure') {
@@ -545,7 +636,9 @@ describe('ToolExecutionService', () => {
     });
 
     it('should cancel queued calls on turn cancel', async () => {
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
@@ -554,7 +647,10 @@ describe('ToolExecutionService', () => {
       });
 
       const turn = largeBatchService.createTurn();
-      const calls = Array.from({ length: 8 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls = Array.from({ length: 8 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       const promise = turn.submitBatch(calls, makeContext());
 
       await raceWithTimeout(Promise.race([promise, new Promise(r => setTimeout(r, 50))]), 200);
@@ -572,12 +668,17 @@ describe('ToolExecutionService', () => {
     });
 
     it('should cancel active executions on turn cancel', async () => {
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
       const turn = service.createTurn();
-      const calls = Array.from({ length: 3 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls = Array.from({ length: 3 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       const promise = turn.submitBatch(calls, makeContext());
 
       await raceWithTimeout(Promise.race([promise, new Promise(r => setTimeout(r, 50))]), 200);
@@ -600,10 +701,10 @@ describe('ToolExecutionService', () => {
       const turn = service.createTurn();
       const context = { ...makeContext(), signal: controller.signal };
       const promise = turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], context);
-      
+
       await raceWithTimeout(Promise.race([promise, new Promise(r => setTimeout(r, 10))]), 100);
       controller.abort();
-      
+
       const results = await promise;
       expect(results[0].kind).toBe('failure');
       if (results[0].kind === 'failure') {
@@ -613,19 +714,28 @@ describe('ToolExecutionService', () => {
 
     it('should not release concurrency slot for uncooperative tools on timeout', async () => {
       const shortTimeoutService = new ToolExecutionService(executor, {
-        config: { ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG, maxExecutionTimePerToolMs: 50, maxConcurrentExecutions: 2 },
+        config: {
+          ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG,
+          maxExecutionTimePerToolMs: 50,
+          maxConcurrentExecutions: 2,
+        },
       });
 
       registry.unregister('test_tool');
       registry.register(makeIgnoringTool());
 
       const turn = shortTimeoutService.createTurn();
-      const calls = Array.from({ length: 3 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls = Array.from({ length: 3 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       const promise = turn.submitBatch(calls, makeContext());
 
       const results = await promise;
       expect(results.length).toBe(3);
-      const timeoutCount = results.filter(r => r.kind === 'failure' && isToolErrorCode(r.error, ToolErrorCode.TOOL_TIMEOUT)).length;
+      const timeoutCount = results.filter(
+        r => r.kind === 'failure' && isToolErrorCode(r.error, ToolErrorCode.TOOL_TIMEOUT)
+      ).length;
       expect(timeoutCount).toBeGreaterThanOrEqual(2);
 
       const snapshot = shortTimeoutService.getGlobalSnapshot();
@@ -643,21 +753,32 @@ describe('ToolExecutionService', () => {
       registry.register(makeSlowTool(200));
 
       const turn = shortTimeoutService.createTurn();
-      const timeoutResults = await turn.submitBatch([{ toolName: 'test_tool', input: { value: '1' } }], makeContext());
+      const timeoutResults = await turn.submitBatch(
+        [{ toolName: 'test_tool', input: { value: '1' } }],
+        makeContext()
+      );
       expect(isToolErrorCode(timeoutResults[0].error, ToolErrorCode.TOOL_TIMEOUT)).toBe(true);
 
       // Now test cancellation with a gated tool
       const controller = new AbortController();
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease2 = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease2 = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
-      const cancelPromise = turn.submitBatch([{ toolName: 'test_tool', input: { value: '2' } }], { ...makeContext(), signal: controller.signal });
-      
+      const cancelPromise = turn.submitBatch([{ toolName: 'test_tool', input: { value: '2' } }], {
+        ...makeContext(),
+        signal: controller.signal,
+      });
+
       // Wait for the call to start executing (gated)
-      await raceWithTimeout(Promise.race([cancelPromise, new Promise(r => setTimeout(r, 10))]), 100);
+      await raceWithTimeout(
+        Promise.race([cancelPromise, new Promise(r => setTimeout(r, 10))]),
+        100
+      );
       controller.abort();
-      
+
       const cancelResults = await cancelPromise;
       expect(isToolErrorCode(cancelResults[0].error, ToolErrorCode.TOOL_CANCELLED)).toBe(true);
 
@@ -696,7 +817,10 @@ describe('ToolExecutionService', () => {
 
     it('should return TOOL_NOT_FOUND for unknown tool', async () => {
       const turn = service.createTurn();
-      const results = await turn.submitBatch([{ toolName: 'unknown_tool', input: { value: 'x' } }], makeContext());
+      const results = await turn.submitBatch(
+        [{ toolName: 'unknown_tool', input: { value: 'x' } }],
+        makeContext()
+      );
       expect(results[0].kind).toBe('failure');
       if (results[0].kind === 'failure') {
         expect(isToolErrorCode(results[0].error, ToolErrorCode.TOOL_NOT_FOUND)).toBe(true);
@@ -705,7 +829,10 @@ describe('ToolExecutionService', () => {
 
     it('should return TOOL_INVALID_ARGUMENTS for invalid input', async () => {
       const turn = service.createTurn();
-      const results = await turn.submitBatch([{ toolName: 'test_tool', input: { value: 123 } }], makeContext());
+      const results = await turn.submitBatch(
+        [{ toolName: 'test_tool', input: { value: 123 } }],
+        makeContext()
+      );
       expect(results[0].kind).toBe('failure');
       if (results[0].kind === 'failure') {
         expect(isToolErrorCode(results[0].error, ToolErrorCode.TOOL_INVALID_ARGUMENTS)).toBe(true);
@@ -718,7 +845,10 @@ describe('ToolExecutionService', () => {
       });
       const denyService = new ToolExecutionService(denyExecutor);
       const turn = denyService.createTurn();
-      const results = await turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext());
+      const results = await turn.submitBatch(
+        [{ toolName: 'test_tool', input: { value: 'x' } }],
+        makeContext()
+      );
       expect(results[0].kind).toBe('failure');
       if (results[0].kind === 'failure') {
         expect(isToolErrorCode(results[0].error, ToolErrorCode.TOOL_PERMISSION_DENIED)).toBe(true);
@@ -736,7 +866,10 @@ describe('ToolExecutionService', () => {
       );
 
       const turn = service.createTurn();
-      const results = await turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext());
+      const results = await turn.submitBatch(
+        [{ toolName: 'test_tool', input: { value: 'x' } }],
+        makeContext()
+      );
       expect(results[0].kind).toBe('failure');
       if (results[0].kind === 'failure') {
         expect(isToolErrorCode(results[0].error, ToolErrorCode.TOOL_INVALID_RESULT)).toBe(true);
@@ -751,16 +884,21 @@ describe('ToolExecutionService', () => {
     });
 
     it('should handle turn disposal during execution', async () => {
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
       const turn = service.createTurn();
-      const promise = turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext());
-      
+      const promise = turn.submitBatch(
+        [{ toolName: 'test_tool', input: { value: 'x' } }],
+        makeContext()
+      );
+
       await raceWithTimeout(Promise.race([promise, new Promise(r => setTimeout(r, 10))]), 100);
       turn.dispose();
-      
+
       const results = await promise;
       expect(results[0].kind).toBe('failure');
       if (results[0].kind === 'failure') {
@@ -808,10 +946,7 @@ describe('ToolExecutionService', () => {
       const uncooperativeTool = makeIgnoringTool();
       registry.unregister('test_tool');
       registry.register(uncooperativeTool);
-      turn.submitBatch(
-        [{ toolName: 'test_tool', input: { value: 'ignored' } }],
-        makeContext()
-      );
+      turn.submitBatch([{ toolName: 'test_tool', input: { value: 'ignored' } }], makeContext());
       // Wait for the tool to start executing (globalActiveCount should be 1)
       await new Promise(resolve => setTimeout(resolve, 50));
       // Drain with short timeout - underlying promise should still be pending
@@ -824,10 +959,7 @@ describe('ToolExecutionService', () => {
 
     it('should handle repeated drain calls safely', async () => {
       const turn = service.createTurn();
-      turn.submitBatch(
-        [{ toolName: 'test_tool', input: { value: 'x' } }],
-        makeContext()
-      );
+      turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext());
       // First drain
       const result1 = await service.drain({ timeoutMs: 5000 });
       expect(typeof result1.settled).toBe('boolean');
@@ -839,10 +971,7 @@ describe('ToolExecutionService', () => {
 
     it('should handle concurrent drain and dispose safely', async () => {
       const turn = service.createTurn();
-      turn.submitBatch(
-        [{ toolName: 'test_tool', input: { value: 'x' } }],
-        makeContext()
-      );
+      turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext());
       // Race drain and dispose
       const drainPromise = service.drain({ timeoutMs: 5000 });
       const disposePromise = new Promise<void>(resolve => setTimeout(resolve, 50));
@@ -854,7 +983,9 @@ describe('ToolExecutionService', () => {
     it('should track and settle promises via gated tool', async () => {
       const turn = service.createTurn();
       // Use a gated tool that resolves after a deferred promise settles
-      const gate = new Promise<void>(resolve => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
       const promise = turn.submitBatch(
@@ -904,7 +1035,9 @@ describe('ToolExecutionService', () => {
     it('should handle deferred promise settlement after drain via gated tool', async () => {
       const turn = service.createTurn();
       // Use a gated tool that resolves after a deferred promise settles
-      const gate = new Promise<void>(resolve => { (globalThis as any).gateDeferRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateDeferRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
       // Submit a batch that tracks the underlying promise
@@ -931,22 +1064,35 @@ describe('ToolExecutionService', () => {
   describe('global queue capacity', () => {
     it('should enforce global queued call limit', async () => {
       const limitedQueueService = new ToolExecutionService(executor, {
-        config: { ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG, maxQueuedCalls: 3, maxCallsPerBatch: 10, maxConcurrentExecutions: 2 },
+        config: {
+          ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG,
+          maxQueuedCalls: 3,
+          maxCallsPerBatch: 10,
+          maxConcurrentExecutions: 2,
+        },
       });
 
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
       const turn = limitedQueueService.createTurn();
       // First batch: 5 calls, 2 active + 3 queued = max capacity
-      const calls1 = Array.from({ length: 5 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls1 = Array.from({ length: 5 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       const promise1 = turn.submitBatch(calls1, makeContext());
 
       await raceWithTimeout(Promise.race([promise1, new Promise(r => setTimeout(r, 50))]), 200);
 
       // Second batch: 3 more calls should exceed the global queue limit of 3
-      const calls2 = Array.from({ length: 3 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i + 10) } }));
+      const calls2 = Array.from({ length: 3 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i + 10) },
+      }));
       const promise2 = turn.submitBatch(calls2, makeContext());
 
       const results2 = await promise2;
@@ -964,7 +1110,10 @@ describe('ToolExecutionService', () => {
       await promise1;
 
       // Now there should be capacity again
-      const calls3 = Array.from({ length: 2 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i + 20) } }));
+      const calls3 = Array.from({ length: 2 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i + 20) },
+      }));
       const results3 = await turn.submitBatch(calls3, makeContext());
       expect(results3.length).toBe(2);
       for (const r of results3) {
@@ -976,16 +1125,26 @@ describe('ToolExecutionService', () => {
 
     it('should not count active executions as queued calls', async () => {
       const limitedQueueService = new ToolExecutionService(executor, {
-        config: { ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG, maxQueuedCalls: 2, maxCallsPerBatch: 10, maxConcurrentExecutions: 2 },
+        config: {
+          ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG,
+          maxQueuedCalls: 2,
+          maxCallsPerBatch: 10,
+          maxConcurrentExecutions: 2,
+        },
       });
 
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
       const turn = limitedQueueService.createTurn();
       // Submit 4 calls: 2 will be active, 2 will be queued (queue limit = 2)
-      const calls = Array.from({ length: 4 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls = Array.from({ length: 4 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       const promise = turn.submitBatch(calls, makeContext());
 
       await raceWithTimeout(Promise.race([promise, new Promise(r => setTimeout(r, 50))]), 200);
@@ -1002,16 +1161,26 @@ describe('ToolExecutionService', () => {
 
     it('should release queue capacity when queued call starts', async () => {
       const limitedQueueService = new ToolExecutionService(executor, {
-        config: { ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG, maxQueuedCalls: 2, maxCallsPerBatch: 10, maxConcurrentExecutions: 2 },
+        config: {
+          ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG,
+          maxQueuedCalls: 2,
+          maxCallsPerBatch: 10,
+          maxConcurrentExecutions: 2,
+        },
       });
 
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
       const turn = limitedQueueService.createTurn();
       // Submit 4 calls: 2 active, 2 queued
-      const calls1 = Array.from({ length: 4 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls1 = Array.from({ length: 4 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       const promise1 = turn.submitBatch(calls1, makeContext());
 
       await raceWithTimeout(Promise.race([promise1, new Promise(r => setTimeout(r, 50))]), 200);
@@ -1036,16 +1205,26 @@ describe('ToolExecutionService', () => {
 
     it('should release queue capacity when queued calls are cancelled', async () => {
       const limitedQueueService = new ToolExecutionService(executor, {
-        config: { ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG, maxQueuedCalls: 2, maxCallsPerBatch: 10, maxConcurrentExecutions: 2 },
+        config: {
+          ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG,
+          maxQueuedCalls: 2,
+          maxCallsPerBatch: 10,
+          maxConcurrentExecutions: 2,
+        },
       });
 
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
       const turn = limitedQueueService.createTurn();
       // Submit 4 calls: 2 active, 2 queued
-      const calls = Array.from({ length: 4 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls = Array.from({ length: 4 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       const promise = turn.submitBatch(calls, makeContext());
 
       await raceWithTimeout(Promise.race([promise, new Promise(r => setTimeout(r, 50))]), 200);
@@ -1062,7 +1241,10 @@ describe('ToolExecutionService', () => {
 
       // Now queue should have capacity
       const turn2 = limitedQueueService.createTurn();
-      const calls2 = Array.from({ length: 2 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls2 = Array.from({ length: 2 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       const results2 = await turn2.submitBatch(calls2, makeContext());
       expect(results2.every(r => r.kind === 'success')).toBe(true);
 
@@ -1071,16 +1253,26 @@ describe('ToolExecutionService', () => {
 
     it('should reject concurrent submissions that exceed queue capacity', async () => {
       const limitedQueueService = new ToolExecutionService(executor, {
-        config: { ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG, maxQueuedCalls: 3, maxCallsPerBatch: 10, maxConcurrentExecutions: 2 },
+        config: {
+          ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG,
+          maxQueuedCalls: 3,
+          maxCallsPerBatch: 10,
+          maxConcurrentExecutions: 2,
+        },
       });
 
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
       const turn = limitedQueueService.createTurn();
       // Submit 5 calls concurrently (2 active, 3 queued = max capacity)
-      const calls = Array.from({ length: 5 }, (_, i) => ({ toolName: 'test_tool', input: { value: String(i) } }));
+      const calls = Array.from({ length: 5 }, (_, i) => ({
+        toolName: 'test_tool',
+        input: { value: String(i) },
+      }));
       const p1 = turn.submitBatch(calls.slice(0, 3), makeContext());
       const p2 = turn.submitBatch(calls.slice(3), makeContext());
 
@@ -1092,7 +1284,9 @@ describe('ToolExecutionService', () => {
       const extraResults = await extraPromise;
       expect(extraResults[0].kind).toBe('failure');
       if (extraResults[0].kind === 'failure') {
-        expect(isToolErrorCode(extraResults[0].error, ToolErrorCode.TOOL_RESOURCE_LIMIT)).toBe(true);
+        expect(isToolErrorCode(extraResults[0].error, ToolErrorCode.TOOL_RESOURCE_LIMIT)).toBe(
+          true
+        );
       }
 
       (globalThis as any).gateRelease!();
@@ -1103,12 +1297,17 @@ describe('ToolExecutionService', () => {
 
   describe('cancellation races with uncooperative tools', () => {
     it('should promptly return cancellation result for uncooperative tool on turn.cancel()', async () => {
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeIgnoringTool());
 
       const turn = service.createTurn();
-      const promise = turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext());
+      const promise = turn.submitBatch(
+        [{ toolName: 'test_tool', input: { value: 'x' } }],
+        makeContext()
+      );
 
       // Wait for the tool to start executing
       await raceWithTimeout(Promise.race([promise, new Promise(r => setTimeout(r, 10))]), 100);
@@ -1153,7 +1352,10 @@ describe('ToolExecutionService', () => {
       registry.register(makeIgnoringTool());
 
       const turn = shortTimeoutService.createTurn();
-      const promise = turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext());
+      const promise = turn.submitBatch(
+        [{ toolName: 'test_tool', input: { value: 'x' } }],
+        makeContext()
+      );
 
       // Should get TOOL_TIMEOUT promptly
       const results = await promise;
@@ -1183,7 +1385,9 @@ describe('ToolExecutionService', () => {
     });
 
     it('should promptly return cancellation result for uncooperative tool on external context cancel', async () => {
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeIgnoringTool());
 
@@ -1235,7 +1439,10 @@ describe('ToolExecutionService', () => {
       registry.register(makeIgnoringTool());
 
       const turn = shortDeadlineService.createTurn();
-      const promise = turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext());
+      const promise = turn.submitBatch(
+        [{ toolName: 'test_tool', input: { value: 'x' } }],
+        makeContext()
+      );
 
       // Should get TOOL_CANCELLED promptly when deadline expires
       const results = await promise;
@@ -1268,8 +1475,10 @@ describe('ToolExecutionService', () => {
     it('should not allow late resolve to overwrite caller result', async () => {
       // Tool that resolves after a long delay but we cancel early
       let resolveLate: () => void;
-      const latePromise = new Promise<{ output: string }>((resolve) => { resolveLate = resolve; });
-      
+      const latePromise = new Promise<{ output: string }>(resolve => {
+        resolveLate = resolve;
+      });
+
       registry.unregister('test_tool');
       registry.register(
         makeDefinition({
@@ -1301,7 +1510,7 @@ describe('ToolExecutionService', () => {
       // Now resolve the tool late - should not affect the result already returned
       resolveLate!({ output: 'late' });
       await raceWithTimeout(Promise.resolve(), 100);
-      
+
       // The turn should still be active (only the call was cancelled, not the turn)
       expect(turn.status).toBe('active');
     });
@@ -1309,8 +1518,10 @@ describe('ToolExecutionService', () => {
     it('should not allow late rejection to overwrite caller result', async () => {
       // Tool that rejects after a long delay but we cancel early
       let rejectLate: (err: Error) => void;
-      const latePromise = new Promise<{ output: string }>((_, reject) => { rejectLate = reject; });
-      
+      const latePromise = new Promise<{ output: string }>((_, reject) => {
+        rejectLate = reject;
+      });
+
       registry.unregister('test_tool');
       registry.register(
         makeDefinition({
@@ -1342,18 +1553,23 @@ describe('ToolExecutionService', () => {
       // Now reject the tool late - should not affect the result already returned
       rejectLate!(new Error('late rejection'));
       await raceWithTimeout(Promise.resolve(), 100);
-      
+
       // The turn should still be active (only the call was cancelled, not the turn)
       expect(turn.status).toBe('active');
     });
 
     it('should release concurrency slot exactly once after uncooperative tool settles', async () => {
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeIgnoringTool());
 
       const turn = service.createTurn();
-      const promise = turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext());
+      const promise = turn.submitBatch(
+        [{ toolName: 'test_tool', input: { value: 'x' } }],
+        makeContext()
+      );
 
       await raceWithTimeout(Promise.race([promise, new Promise(r => setTimeout(r, 10))]), 100);
       expect(service.getGlobalSnapshot().activeExecutions).toBe(1);
@@ -1384,7 +1600,10 @@ describe('ToolExecutionService', () => {
 
       // Submit another call on a NEW turn (the original turn is cancelled)
       const turn2 = service.createTurn();
-      const results = await turn2.submitBatch([{ toolName: 'test_tool', input: { value: 'y' } }], makeContext());
+      const results = await turn2.submitBatch(
+        [{ toolName: 'test_tool', input: { value: 'y' } }],
+        makeContext()
+      );
       expect(results[0].kind).toBe('success');
     });
 
@@ -1397,22 +1616,33 @@ describe('ToolExecutionService', () => {
       registry.register(makeIgnoringTool());
 
       const turn = shortTimeoutService.createTurn();
-      
+
       // First call: timeout
-      const timeoutResults = await turn.submitBatch([{ toolName: 'test_tool', input: { value: '1' } }], makeContext());
+      const timeoutResults = await turn.submitBatch(
+        [{ toolName: 'test_tool', input: { value: '1' } }],
+        makeContext()
+      );
       expect(isToolErrorCode(timeoutResults[0].error, ToolErrorCode.TOOL_TIMEOUT)).toBe(true);
 
       // Second call: external cancellation
       const controller = new AbortController();
-      const gate = new Promise<void>((resolve) => { (globalThis as any).gateRelease2 = resolve; });
+      const gate = new Promise<void>(resolve => {
+        (globalThis as any).gateRelease2 = resolve;
+      });
       registry.unregister('test_tool');
       registry.register(makeGatedTool(gate));
 
-      const cancelPromise = turn.submitBatch([{ toolName: 'test_tool', input: { value: '2' } }], { ...makeContext(), signal: controller.signal });
-      
-      await raceWithTimeout(Promise.race([cancelPromise, new Promise(r => setTimeout(r, 10))]), 100);
+      const cancelPromise = turn.submitBatch([{ toolName: 'test_tool', input: { value: '2' } }], {
+        ...makeContext(),
+        signal: controller.signal,
+      });
+
+      await raceWithTimeout(
+        Promise.race([cancelPromise, new Promise(r => setTimeout(r, 10))]),
+        100
+      );
       controller.abort();
-      
+
       const cancelResults = await cancelPromise;
       expect(isToolErrorCode(cancelResults[0].error, ToolErrorCode.TOOL_CANCELLED)).toBe(true);
 
@@ -1429,7 +1659,10 @@ describe('ToolExecutionService', () => {
       registry.register(makeIgnoringTool());
 
       const turn = shortTimeoutService.createTurn();
-      const promise = turn.submitBatch([{ toolName: 'test_tool', input: { value: 'x' } }], makeContext());
+      const promise = turn.submitBatch(
+        [{ toolName: 'test_tool', input: { value: 'x' } }],
+        makeContext()
+      );
 
       // This should not throw an unhandled rejection
       await promise;

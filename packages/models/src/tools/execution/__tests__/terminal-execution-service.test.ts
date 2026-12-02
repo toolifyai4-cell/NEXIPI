@@ -7,6 +7,7 @@ import {
   type TerminalExecutionServiceLimits,
   type TerminalExecutionSubmission,
 } from '../terminal-execution-service.js';
+import type { WorkspaceBoundaryValidator } from '../command-validation.js';
 import {
   createTerminalId,
   type TerminalCommand,
@@ -797,10 +798,9 @@ describe('TerminalExecutionService — trusted authorization boundary', () => {
       makeOptions({ trustedAuthorizationVerifier: fixture.verifier, spawnFn })
     );
 
-    const capability = fixture.createCapability(
-      authorizationBindingFromCommand(makeCommand()),
-      { expiresAt: 1700000000000 }
-    );
+    const capability = fixture.createCapability(authorizationBindingFromCommand(makeCommand()), {
+      expiresAt: 1700000000000,
+    });
     now = 1700000000001; // move past expiry
 
     await expect(
@@ -1029,11 +1029,15 @@ describe('TerminalExecutionService — trusted authorization boundary', () => {
 });
 
 describe('TerminalExecutionService — final workspace boundary validation', () => {
-  let calledValidator: {
-    workingDirectory: string | undefined;
-    workspaceId: string | undefined;
-    called: boolean;
-  } | undefined;
+  // Track validated values and call order across tests
+  let calledValidator:
+    | {
+        workingDirectory: string | undefined;
+        workspaceId: string | undefined;
+        called: boolean;
+        calledAfterVerify: boolean;
+      }
+    | undefined;
 
   beforeEach(() => {
     calledValidator = undefined;
@@ -1043,14 +1047,14 @@ describe('TerminalExecutionService — final workspace boundary validation', () 
     calledValidator = undefined;
   });
 
-  function makeBoundaryValidator(workingDirectory: string, workspaceId: string) {
-    calledValidator = { workingDirectory, workspaceId, called: true };
+  // Boundary validator that accepts when workingDirectory starts with /workspace
+  // and workspaceId matches, while recording what it was called with.
+  function makeAcceptingBoundaryValidator() {
     return {
       async validate(wd: string, wsId: string): Promise<void> {
-        calledValidator.workingDirectory = wd;
-        calledValidator.workspaceId = wsId;
-        calledValidator.called = true;
-        // Accept if cwd starts with /workspace and workspaceId matches
+        calledValidator!.called = true;
+        calledValidator!.workingDirectory = wd;
+        calledValidator!.workspaceId = wsId;
         if (!wd.startsWith('/workspace')) {
           throw new Error('Working directory outside workspace root');
         }
@@ -1061,10 +1065,39 @@ describe('TerminalExecutionService — final workspace boundary validation', () 
     } as unknown as WorkspaceBoundaryValidator;
   }
 
+  // Boundary validator that rejects when workingDirectory matches rejectWd.
+  function makeRejectingBoundaryValidator(rejectWd: string) {
+    return {
+      async validate(wd: string, _wsId: string): Promise<void> {
+        calledValidator!.called = true;
+        calledValidator!.workingDirectory = wd;
+        if (wd === rejectWd) {
+          throw new Error('Working directory outside authorized workspace');
+        }
+      },
+    } as unknown as WorkspaceBoundaryValidator;
+  }
+
   it('occurs after trusted authorization verification succeeds', async () => {
     const fixture = makeAuthorizationFixture();
     const spawnFn = makeMockSpawnFn();
-    const boundaryValidator = makeBoundaryValidator('/workspace', 'ws_1');
+    const boundaryValidator = makeAcceptingBoundaryValidator();
+    calledValidator = {
+      workingDirectory: undefined,
+      workspaceId: undefined,
+      called: false,
+      calledAfterVerify: false,
+    };
+
+    // Track that boundary validator is called after verify
+    const originalVerify = fixture.verifier.verify;
+    fixture.verifier.verify = async (capability, binding) => {
+      const authorized = await originalVerify(capability, binding);
+      if (authorized && calledValidator!.called) {
+        calledValidator!.calledAfterVerify = true;
+      }
+      return authorized;
+    };
 
     const service = new TerminalExecutionService(
       makeOptions({
@@ -1084,10 +1117,10 @@ describe('TerminalExecutionService — final workspace boundary validation', () 
 
     expect(result.state).toBe('completed');
     // Boundary validator must have been called after verifier verification
-    expect(calledValidator?.called).toBe(true);
+    expect(calledValidator!.calledAfterVerify).toBe(true);
     // The working directory validated must be the command's cwd
-    expect(calledValidator?.workingDirectory).toBe('/workspace');
-    expect(calledValidator?.workspaceId).toBe('ws_1');
+    expect(calledValidator!.workingDirectory).toBe('/workspace');
+    expect(calledValidator!.workspaceId).toBe('ws_1');
     expect(spawnFn).toHaveBeenCalledTimes(1);
 
     service.dispose();
@@ -1096,7 +1129,13 @@ describe('TerminalExecutionService — final workspace boundary validation', () 
   it('prevents the process adapter from being called when boundary validation fails', async () => {
     const fixture = makeAuthorizationFixture();
     const spawnFn = makeMockSpawnFn();
-    const boundaryValidator = makeBoundaryValidator('/outside/dir', 'ws_1');
+    const boundaryValidator = makeRejectingBoundaryValidator('/workspace');
+    calledValidator = {
+      workingDirectory: undefined,
+      workspaceId: undefined,
+      called: false,
+      calledAfterVerify: false,
+    };
 
     const service = new TerminalExecutionService(
       makeOptions({
@@ -1106,7 +1145,7 @@ describe('TerminalExecutionService — final workspace boundary validation', () 
       })
     );
 
-    const command = makeCommand();
+    const command = makeCommand(); // cwd defaults to '/workspace'
     const capability = fixture.createCapability(authorizationBindingFromCommand(command));
 
     await expect(
@@ -1124,7 +1163,13 @@ describe('TerminalExecutionService — final workspace boundary validation', () 
   it('validates the exact cwd that will be passed to the process adapter', async () => {
     const fixture = makeAuthorizationFixture();
     const spawnFn = makeMockSpawnFn();
-    const boundaryValidator = makeBoundaryValidator('/workspace/src', 'ws_1');
+    const boundaryValidator = makeAcceptingBoundaryValidator();
+    calledValidator = {
+      workingDirectory: undefined,
+      workspaceId: undefined,
+      called: false,
+      calledAfterVerify: false,
+    };
 
     const service = new TerminalExecutionService(
       makeOptions({
@@ -1144,7 +1189,7 @@ describe('TerminalExecutionService — final workspace boundary validation', () 
 
     expect(result.state).toBe('completed');
     // The boundary validator must have been called with the exact cwd passed to spawn
-    expect(calledValidator?.workingDirectory).toBe('/workspace/src');
+    expect(calledValidator!.workingDirectory).toBe('/workspace/src');
     expect(spawnFn).toHaveBeenCalledTimes(1);
 
     service.dispose();

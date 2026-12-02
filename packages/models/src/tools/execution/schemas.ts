@@ -178,8 +178,15 @@ export const TerminalAuthorizationCapabilitySchema = z.object({
   capabilityId: z.string().min(1, 'capabilityId is required').max(256, 'capabilityId too long'),
   boundContentHash: z
     .string()
-    .regex(/^[a-f0-9]{64}$/, 'boundContentHash must be a lowercase SHA-256 hex string (64 hex chars)'),
-  expiresAt: z.number().int().nonnegative('expiresAt must be a non-negative millisecond timestamp').optional(),
+    .regex(
+      /^[a-f0-9]{64}$/,
+      'boundContentHash must be a lowercase SHA-256 hex string (64 hex chars)'
+    ),
+  expiresAt: z
+    .number()
+    .int()
+    .nonnegative('expiresAt must be a non-negative millisecond timestamp')
+    .optional(),
 });
 
 export const TerminalExecutionRequestSchema = z.object({

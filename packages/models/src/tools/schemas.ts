@@ -26,7 +26,11 @@ interface TraversalState {
   maxDepthExceeded: boolean;
 }
 
-function checkCyclesAndBounds(value: unknown): { hasCycle: boolean; depthExceeded: boolean; nodeLimitExceeded: boolean } {
+function checkCyclesAndBounds(value: unknown): {
+  hasCycle: boolean;
+  depthExceeded: boolean;
+  nodeLimitExceeded: boolean;
+} {
   const state: TraversalState = {
     visiting: new WeakSet<object>(),
     visited: new WeakSet<object>(),
@@ -37,7 +41,15 @@ function checkCyclesAndBounds(value: unknown): { hasCycle: boolean; depthExceede
   // Iterative DFS using explicit stack to avoid call stack overflow
   // Stack entries: [value, depth, iteratorState]
   // iteratorState: { type: 'object', keys: string[], index: number } | { type: 'array', index: number } | null
-  type StackEntry = [unknown, number, { type: 'array'; index: number; length: number } | { type: 'object'; keys: string[]; index: number; length: number } | null];
+  type StackEntry = [
+    unknown,
+    number,
+    (
+      | { type: 'array'; index: number; length: number }
+      | { type: 'object'; keys: string[]; index: number; length: number }
+      | null
+    ),
+  ];
   const stack: StackEntry[] = [[value, 0, null]];
 
   while (stack.length > 0) {
@@ -101,7 +113,12 @@ function checkCyclesAndBounds(value: unknown): { hasCycle: boolean; depthExceede
       stack.push([child, depth + 1, null]);
     } else {
       // object
-      const objState = iteratorState as { type: 'object'; keys: string[]; index: number; length: number };
+      const objState = iteratorState as {
+        type: 'object';
+        keys: string[];
+        index: number;
+        length: number;
+      };
       if (objState.index >= objState.length) {
         // Done with this object
         state.visiting.delete(v);
@@ -138,7 +155,7 @@ const JsonSchemaValueSchemaInternal: ZodTypeAny = z
   .unknown()
   .refine(
     (v: unknown) => validateJsonSchemaValue(v) === null,
-    (v) => ({ message: validateJsonSchemaValue(v) ?? 'Invalid JSON schema value' })
+    v => ({ message: validateJsonSchemaValue(v) ?? 'Invalid JSON schema value' })
   )
   .pipe(
     z.lazy(() =>

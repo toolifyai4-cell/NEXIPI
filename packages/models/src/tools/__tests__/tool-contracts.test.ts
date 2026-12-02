@@ -50,11 +50,12 @@ describe('ToolError', () => {
     it('should create error with all properties', () => {
       const cause = new Error('Original failure');
       const context = { requestId: 'req-123', apiKey: 'secret-key' };
-      const error = new ToolError(
-        ToolErrorCode.TOOL_EXECUTION_FAILED,
-        'Tool execution failed',
-        { toolName: 'read_file', cause, context, retryable: true }
-      );
+      const error = new ToolError(ToolErrorCode.TOOL_EXECUTION_FAILED, 'Tool execution failed', {
+        toolName: 'read_file',
+        cause,
+        context,
+        retryable: true,
+      });
 
       expect(error.code).toBe(ToolErrorCode.TOOL_EXECUTION_FAILED);
       expect(error.message).toBe('Tool execution failed');
@@ -77,11 +78,10 @@ describe('ToolError', () => {
     it('should preserve cause and context', () => {
       const cause = new Error('Original error');
       const context = { requestId: 'req-123' };
-      const error = new ToolError(
-        ToolErrorCode.TOOL_INVALID_ARGUMENTS,
-        'Invalid arguments',
-        { cause, context }
-      );
+      const error = new ToolError(ToolErrorCode.TOOL_INVALID_ARGUMENTS, 'Invalid arguments', {
+        cause,
+        context,
+      });
 
       expect(error.cause).toBe(cause);
       expect(error.context).toEqual(context);
@@ -92,11 +92,12 @@ describe('ToolError', () => {
     it('should serialize only safe diagnostic fields', () => {
       const cause = new Error('Original failure with secret sk-12345');
       const context = { requestId: 'req-123', normalField: 'visible' };
-      const error = new ToolError(
-        ToolErrorCode.TOOL_TIMEOUT,
-        'Timed out with key sk-abcde',
-        { toolName: 'search_code', cause, context, retryable: false }
-      );
+      const error = new ToolError(ToolErrorCode.TOOL_TIMEOUT, 'Timed out with key sk-abcde', {
+        toolName: 'search_code',
+        cause,
+        context,
+        retryable: false,
+      });
 
       const json = error.toJSON();
       expect(json.name).toBe('ToolError');
@@ -114,11 +115,10 @@ describe('ToolError', () => {
 
     it('should not serialize raw cause object', () => {
       const inner = new Error('Inner failure with token tok-98765');
-      const error = new ToolError(
-        ToolErrorCode.TOOL_EXECUTION_FAILED,
-        'Outer failure',
-        { toolName: 'read_file', cause: inner }
-      );
+      const error = new ToolError(ToolErrorCode.TOOL_EXECUTION_FAILED, 'Outer failure', {
+        toolName: 'read_file',
+        cause: inner,
+      });
 
       const json = error.toJSON();
       expect(json.cause).toBeUndefined();
@@ -131,11 +131,10 @@ describe('ToolError', () => {
         'Inner tool timeout with secret sk-xyz',
         { toolName: 'search_code' }
       );
-      const error = new ToolError(
-        ToolErrorCode.TOOL_EXECUTION_FAILED,
-        'Outer failure',
-        { toolName: 'read_file', cause: innerToolError }
-      );
+      const error = new ToolError(ToolErrorCode.TOOL_EXECUTION_FAILED, 'Outer failure', {
+        toolName: 'read_file',
+        cause: innerToolError,
+      });
 
       const json = error.toJSON();
       expect(json.cause).toBeUndefined();
@@ -151,11 +150,7 @@ describe('ToolError', () => {
         accessToken: 'at-abc',
         normalField: 'visible',
       };
-      const error = new ToolError(
-        ToolErrorCode.TOOL_PROVIDER_ERROR,
-        'Provider error',
-        { context }
-      );
+      const error = new ToolError(ToolErrorCode.TOOL_PROVIDER_ERROR, 'Provider error', { context });
 
       const json = error.toJSON();
       expect(json.context).toBeUndefined();
@@ -169,11 +164,10 @@ describe('ToolError', () => {
         description: 'Bearer secret-token',
         diagnostic: 'authorization: secret-value',
       };
-      const error = new ToolError(
-        ToolErrorCode.TOOL_EXECUTION_FAILED,
-        'Execution failed',
-        { toolName: 'read_file', context }
-      );
+      const error = new ToolError(ToolErrorCode.TOOL_EXECUTION_FAILED, 'Execution failed', {
+        toolName: 'read_file',
+        context,
+      });
 
       const json = error.toJSON();
       expect(json.context).toBeUndefined();
@@ -191,11 +185,10 @@ describe('ToolError', () => {
         nested: { diagnostic: 'authorization: secret-value', extra: 'sk-hidden' },
         safe: { visible: 'ok' },
       };
-      const error = new ToolError(
-        ToolErrorCode.TOOL_EXECUTION_FAILED,
-        'Execution failed',
-        { toolName: 'read_file', context }
-      );
+      const error = new ToolError(ToolErrorCode.TOOL_EXECUTION_FAILED, 'Execution failed', {
+        toolName: 'read_file',
+        context,
+      });
 
       const json = error.toJSON();
       expect(json.context).toBeUndefined();
@@ -210,11 +203,10 @@ describe('ToolError', () => {
         detail: 'API key: sk-secret-value',
         requestId: 'req-123',
       };
-      const error = new ToolError(
-        ToolErrorCode.TOOL_EXECUTION_FAILED,
-        'Execution failed',
-        { toolName: 'read_file', context }
-      );
+      const error = new ToolError(ToolErrorCode.TOOL_EXECUTION_FAILED, 'Execution failed', {
+        toolName: 'read_file',
+        context,
+      });
 
       // Context is preserved internally on the instance
       expect(error.context).toEqual(context);
@@ -242,11 +234,10 @@ describe('ToolError', () => {
 
     it('should not expose secrets embedded in nested cause message in serialized output', () => {
       const cause = new Error('Connection failed with token ghp_1234567890abcdef');
-      const error = new ToolError(
-        ToolErrorCode.TOOL_PROVIDER_ERROR,
-        'Provider request failed',
-        { toolName: 'search_code', cause }
-      );
+      const error = new ToolError(ToolErrorCode.TOOL_PROVIDER_ERROR, 'Provider request failed', {
+        toolName: 'search_code',
+        cause,
+      });
 
       const json = error.toJSON();
       expect(json.cause).toBeUndefined();
@@ -281,11 +272,10 @@ describe('ToolError', () => {
       const cause = new Error('Nested failure');
       (cause as Record<string, unknown>).secretField = 'sk-secret-value';
       (cause as Record<string, unknown>).api_key = 'ak-hidden';
-      const error = new ToolError(
-        ToolErrorCode.TOOL_EXECUTION_FAILED,
-        'Outer failure',
-        { toolName: 'read_file', cause }
-      );
+      const error = new ToolError(ToolErrorCode.TOOL_EXECUTION_FAILED, 'Outer failure', {
+        toolName: 'read_file',
+        cause,
+      });
 
       const json = error.toJSON();
       expect(json.cause).toBeUndefined();
@@ -298,11 +288,12 @@ describe('ToolError', () => {
     it('should keep safe diagnostic information accessible on the error instance', () => {
       const cause = new Error('Original failure');
       const context = { requestId: 'req-123' };
-      const error = new ToolError(
-        ToolErrorCode.TOOL_TIMEOUT,
-        'Timed out',
-        { toolName: 'search_code', cause, context, retryable: true }
-      );
+      const error = new ToolError(ToolErrorCode.TOOL_TIMEOUT, 'Timed out', {
+        toolName: 'search_code',
+        cause,
+        context,
+        retryable: true,
+      });
 
       // Instance retains full diagnostic info internally
       expect(error.message).toBe('Timed out');
@@ -593,7 +584,7 @@ describe('ToolExecutionResult', () => {
     expect(result.output).toBe('file contents');
     expect(result.truncated).toBe(false);
     expect(result.executionMs).toBe(42);
-    expect(('cancelled' in result)).toBe(false);
+    expect('cancelled' in result).toBe(false);
   });
 
   it('should not allow a successful result to be marked cancelled', () => {

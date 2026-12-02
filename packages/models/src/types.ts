@@ -173,7 +173,7 @@ export const ModelMessageSchema = z
     toolCalls: z.array(ModelToolCallSchema).optional(),
   })
   .refine(
-    (msg) => {
+    msg => {
       // toolCallId is required and must be non-empty for tool messages
       if (msg.role === 'tool') {
         return typeof msg.toolCallId === 'string' && msg.toolCallId.length > 0;
@@ -187,7 +187,7 @@ export const ModelMessageSchema = z
     }
   )
   .refine(
-    (msg) => {
+    msg => {
       // toolCalls are only allowed on assistant messages
       if (msg.role === 'assistant') {
         return true;

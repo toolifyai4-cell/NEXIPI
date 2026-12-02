@@ -3,7 +3,11 @@ import { ChatService, createChatService } from './chat.js';
 import { createProviderRegistry } from './registry.js';
 import { ToolRegistry, createToolRegistry } from './tools/registry.js';
 import { ToolExecutor } from './tools/executor.js';
-import { ToolExecutionService, ToolExecutionTurn, DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG } from './tools/service.js';
+import {
+  ToolExecutionService,
+  ToolExecutionTurn,
+  DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG,
+} from './tools/service.js';
 import { z } from 'zod';
 import {
   createProviderId,
@@ -133,7 +137,7 @@ function makeToolDefinition(overrides: Partial<ToolDefinition> = {}): ToolDefini
     },
     execute: vi.fn().mockResolvedValue({ temperature: 22, condition: 'sunny' }),
     ...overrides,
-  }
+  };
 }
 
 function makePermissionPolicy(): { name: string; evaluate: () => Promise<{ allowed: boolean }> } {
@@ -196,11 +200,13 @@ describe('ChatService - Tool Calling Integration', () => {
       mockProvider.execute = vi.fn().mockResolvedValue({
         id: 'response-1',
         model: modelId,
-        choices: [{
-          index: 0,
-          message: { role: 'assistant', content: 'Hello!' },
-          finishReason: 'stop',
-        }],
+        choices: [
+          {
+            index: 0,
+            message: { role: 'assistant', content: 'Hello!' },
+            finishReason: 'stop',
+          },
+        ],
         usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
         finishReason: 'stop',
       });
@@ -221,30 +227,36 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{
-                id: 'call-1',
-                name: 'get_weather',
-                arguments: { location: 'New York' },
-              }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [
+                  {
+                    id: 'call-1',
+                    name: 'get_weather',
+                    arguments: { location: 'New York' },
+                  },
+                ],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'The weather in New York is sunny, 22°C.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'The weather in New York is sunny, 22°C.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -254,7 +266,10 @@ describe('ChatService - Tool Calling Integration', () => {
         return responses[responseIndex++];
       });
 
-      const assistantMessageId = await chatService.sendMessage(conversationId, 'What is the weather in New York?');
+      const assistantMessageId = await chatService.sendMessage(
+        conversationId,
+        'What is the weather in New York?'
+      );
       await new Promise(resolve => setTimeout(resolve, 200));
 
       const messages = chatService.getMessages(conversationId);
@@ -277,40 +292,49 @@ describe('ChatService - Tool Calling Integration', () => {
       const conversationId = chatService.createConversation('Multi Tool').id;
 
       // Register second tool
-      toolRegistry.register(makeToolDefinition({
-        name: 'get_time',
-        description: 'Get current time',
-        inputSchema: z.object({ timezone: z.string() }),
-        execute: vi.fn().mockResolvedValue({ time: '12:00', timezone: 'UTC' }),
-      }));
+      toolRegistry.register(
+        makeToolDefinition({
+          name: 'get_time',
+          description: 'Get current time',
+          inputSchema: z.object({ timezone: z.string() }),
+          execute: vi.fn().mockResolvedValue({ time: '12:00', timezone: 'UTC' }),
+        })
+      );
 
       const responses = [
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [
-                { id: 'call-1', name: 'get_weather', arguments: { location: 'London' } },
-                { id: 'call-2', name: 'get_time', arguments: { timezone: 'UTC' } },
-              ],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [
+                  { id: 'call-1', name: 'get_weather', arguments: { location: 'London' } },
+                  { id: 'call-2', name: 'get_time', arguments: { timezone: 'UTC' } },
+                ],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'London weather: sunny, 20°C. Time: 12:00 UTC.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: 'London weather: sunny, 20°C. Time: 12:00 UTC.',
+              },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -320,7 +344,10 @@ describe('ChatService - Tool Calling Integration', () => {
         return responses[responseIndex++];
       });
 
-      const assistantMessageId = await chatService.sendMessage(conversationId, 'Weather and time in London?');
+      const assistantMessageId = await chatService.sendMessage(
+        conversationId,
+        'Weather and time in London?'
+      );
       await new Promise(resolve => setTimeout(resolve, 300));
 
       const messages = chatService.getMessages(conversationId);
@@ -339,26 +366,30 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'unknown_tool', arguments: {} }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'unknown_tool', arguments: {} }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Unknown tool not available.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Unknown tool not available.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -385,29 +416,33 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [
-                { id: 'call-1', name: 'get_weather', arguments: { location: 'A' } },
-                { id: 'call-1', name: 'get_weather', arguments: { location: 'B' } },
-              ],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [
+                  { id: 'call-1', name: 'get_weather', arguments: { location: 'A' } },
+                  { id: 'call-1', name: 'get_weather', arguments: { location: 'B' } },
+                ],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Duplicate calls not allowed.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Duplicate calls not allowed.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -426,7 +461,9 @@ describe('ChatService - Tool Calling Integration', () => {
       const results = toolMessages.map(m => JSON.parse(m.content));
       // Duplicate ID detection: second call should fail with TOOL_INVALID_ARGUMENTS
       // First call may succeed or fail for other reasons (execution), but duplicate detection works
-      const duplicateError = results.find(r => r.error?.code === ToolErrorCode.TOOL_INVALID_ARGUMENTS);
+      const duplicateError = results.find(
+        r => r.error?.code === ToolErrorCode.TOOL_INVALID_ARGUMENTS
+      );
       expect(duplicateError).toBeDefined();
       expect(duplicateError!.error.message).toContain('Duplicate tool call ID');
     });
@@ -438,26 +475,30 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 123 } }], // invalid type
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 123 } }], // invalid type
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Invalid arguments provided.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Invalid arguments provided.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -484,34 +525,40 @@ describe('ChatService - Tool Calling Integration', () => {
 
       // Register a tool that fails
       toolRegistry.unregister('get_weather');
-      toolRegistry.register(makeToolDefinition({
-        execute: vi.fn().mockRejectedValue(new Error('API error')),
-      }));
+      toolRegistry.register(
+        makeToolDefinition({
+          execute: vi.fn().mockRejectedValue(new Error('API error')),
+        })
+      );
 
       const responses = [
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Tool execution failed.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Tool execution failed.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -533,7 +580,9 @@ describe('ChatService - Tool Calling Integration', () => {
 
     it('should handle tool timeout', async () => {
       // Create service with short timeout
-      const shortTimeoutExecutor = new ToolExecutor(toolRegistry, { permissionPolicy: makePermissionPolicy() });
+      const shortTimeoutExecutor = new ToolExecutor(toolRegistry, {
+        permissionPolicy: makePermissionPolicy(),
+      });
       const shortTimeoutService = new ToolExecutionService(shortTimeoutExecutor, {
         config: { ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG, maxExecutionTimePerToolMs: 50 },
       });
@@ -548,12 +597,14 @@ describe('ChatService - Tool Calling Integration', () => {
 
       // Register slow tool
       toolRegistry.unregister('get_weather');
-      toolRegistry.register(makeToolDefinition({
-        execute: vi.fn().mockImplementation(async () => {
-          await new Promise(resolve => setTimeout(resolve, 200));
-          return { temperature: 22 };
-        }),
-      }));
+      toolRegistry.register(
+        makeToolDefinition({
+          execute: vi.fn().mockImplementation(async () => {
+            await new Promise(resolve => setTimeout(resolve, 200));
+            return { temperature: 22 };
+          }),
+        })
+      );
 
       const conversationId = timeoutChatService.createConversation('Tool Timeout').id;
 
@@ -561,36 +612,45 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Request timed out.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Request timed out.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
       ];
       let responseIndex = 0;
-      timeoutChatService.getProviderRegistry().get(providerId)!.execute = vi.fn().mockImplementation(async () => {
-        return responses[responseIndex++];
-      });
+      timeoutChatService.getProviderRegistry().get(providerId)!.execute = vi
+        .fn()
+        .mockImplementation(async () => {
+          return responses[responseIndex++];
+        });
 
-      const assistantMessageId = await timeoutChatService.sendMessage(conversationId, 'Weather in NYC');
+      const assistantMessageId = await timeoutChatService.sendMessage(
+        conversationId,
+        'Weather in NYC'
+      );
       await new Promise(resolve => setTimeout(resolve, 200));
 
       const messages = timeoutChatService.getMessages(conversationId);
@@ -624,36 +684,45 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Permission denied.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Permission denied.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
       ];
       let responseIndex = 0;
-      denyingChatService.getProviderRegistry().get(providerId)!.execute = vi.fn().mockImplementation(async () => {
-        return responses[responseIndex++];
-      });
+      denyingChatService.getProviderRegistry().get(providerId)!.execute = vi
+        .fn()
+        .mockImplementation(async () => {
+          return responses[responseIndex++];
+        });
 
-      const assistantMessageId = await denyingChatService.sendMessage(conversationId, 'Weather in NYC');
+      const assistantMessageId = await denyingChatService.sendMessage(
+        conversationId,
+        'Weather in NYC'
+      );
       await new Promise(resolve => setTimeout(resolve, 200));
 
       const messages = denyingChatService.getMessages(conversationId);
@@ -670,7 +739,9 @@ describe('ChatService - Tool Calling Integration', () => {
   describe('Iteration and resource limits', () => {
     it('should stop after max iterations', async () => {
       // Create service with low iteration limit
-      const limitedExecutor = new ToolExecutor(toolRegistry, { permissionPolicy: makePermissionPolicy() });
+      const limitedExecutor = new ToolExecutor(toolRegistry, {
+        permissionPolicy: makePermissionPolicy(),
+      });
       const limitedService = new ToolExecutionService(limitedExecutor, {
         config: { ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG, maxIterationsPerTurn: 2 },
       });
@@ -686,21 +757,25 @@ describe('ChatService - Tool Calling Integration', () => {
       const conversationId = limitedChatService.createConversation('Max Iterations').id;
 
       // Mock always returns tool_calls - should stop after 2 iterations
-      limitedChatService.getProviderRegistry().get(providerId)!.execute = vi.fn().mockResolvedValue({
-        id: 'response-1',
-        model: modelId,
-        choices: [{
-          index: 0,
-          message: {
-            role: 'assistant',
-            content: '',
-            toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
-          },
+      limitedChatService.getProviderRegistry().get(providerId)!.execute = vi
+        .fn()
+        .mockResolvedValue({
+          id: 'response-1',
+          model: modelId,
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
+            },
+          ],
+          usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
-        }],
-        usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
-        finishReason: 'tool_calls',
-      });
+        });
 
       const assistantMessageId = await limitedChatService.sendMessage(conversationId, 'Loop');
       await new Promise(resolve => setTimeout(resolve, 500));
@@ -719,40 +794,46 @@ describe('ChatService - Tool Calling Integration', () => {
 
       // Register many tools
       for (let i = 0; i < 10; i++) {
-        toolRegistry.register(makeToolDefinition({
-          name: `tool_${i}`,
-          execute: vi.fn().mockResolvedValue({ result: i }),
-        }));
+        toolRegistry.register(
+          makeToolDefinition({
+            name: `tool_${i}`,
+            execute: vi.fn().mockResolvedValue({ result: i }),
+          })
+        );
       }
 
       const responses = [
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: Array.from({ length: 10 }, (_, i) => ({
-                id: `call-${i}`,
-                name: `tool_${i}`,
-                arguments: { value: i },
-              })),
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: Array.from({ length: 10 }, (_, i) => ({
+                  id: `call-${i}`,
+                  name: `tool_${i}`,
+                  arguments: { value: i },
+                })),
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Done.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Done.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -780,26 +861,30 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Weather retrieved.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Weather retrieved.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -826,26 +911,30 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Weather retrieved.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Weather retrieved.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -872,37 +961,43 @@ describe('ChatService - Tool Calling Integration', () => {
 
       // Register slow tool
       toolRegistry.unregister('get_weather');
-      toolRegistry.register(makeToolDefinition({
-        execute: vi.fn().mockImplementation(async () => {
-          await new Promise(resolve => setTimeout(resolve, 500));
-          return { temperature: 22 };
-        }),
-      }));
+      toolRegistry.register(
+        makeToolDefinition({
+          execute: vi.fn().mockImplementation(async () => {
+            await new Promise(resolve => setTimeout(resolve, 500));
+            return { temperature: 22 };
+          }),
+        })
+      );
 
       const responses = [
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Cancelled.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Cancelled.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -935,25 +1030,29 @@ describe('ChatService - Tool Calling Integration', () => {
 
       // Register slow tool
       toolRegistry.unregister('get_weather');
-      toolRegistry.register(makeToolDefinition({
-        execute: vi.fn().mockImplementation(async () => {
-          await new Promise(resolve => setTimeout(resolve, 200));
-          return { temperature: 22 };
-        }),
-      }));
+      toolRegistry.register(
+        makeToolDefinition({
+          execute: vi.fn().mockImplementation(async () => {
+            await new Promise(resolve => setTimeout(resolve, 200));
+            return { temperature: 22 };
+          }),
+        })
+      );
 
       let callCount = 0;
-      mockProvider.execute = vi.fn().mockImplementation(async (request) => {
+      mockProvider.execute = vi.fn().mockImplementation(async request => {
         callCount++;
         const hasToolCalls = request.messages.some(m => m.toolCalls?.length);
         if (hasToolCalls) {
           return {
             id: 'response-1',
             model: modelId,
-            choices: [{
-              index: 0,
-              message: { role: 'assistant', content: 'Done', finishReason: 'stop' },
-            }],
+            choices: [
+              {
+                index: 0,
+                message: { role: 'assistant', content: 'Done', finishReason: 'stop' },
+              },
+            ],
             usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
             finishReason: 'stop',
           };
@@ -961,15 +1060,17 @@ describe('ChatService - Tool Calling Integration', () => {
         return {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         };
@@ -993,16 +1094,22 @@ describe('ChatService - Tool Calling Integration', () => {
         execute: vi.fn().mockResolvedValue({
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Hello!', finishReason: 'stop' },
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Hello!', finishReason: 'stop' },
+            },
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'stop',
         }),
         executeStream: vi.fn().mockImplementation(async function* () {
           yield { type: 'stream:delta', delta: 'Hello!' };
-          yield { type: 'stream:complete', finishReason: 'stop', usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } };
+          yield {
+            type: 'stream:complete',
+            finishReason: 'stop',
+            usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+          };
         }),
       });
       const noToolRegistry = createProviderRegistry();
@@ -1035,16 +1142,22 @@ describe('ChatService - Tool Calling Integration', () => {
         execute: vi.fn().mockResolvedValue({
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Hello!', finishReason: 'stop' },
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Hello!', finishReason: 'stop' },
+            },
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'stop',
         }),
         executeStream: vi.fn().mockImplementation(async function* () {
           yield { type: 'stream:delta', delta: 'Hello!' };
-          yield { type: 'stream:complete', finishReason: 'stop', usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } };
+          yield {
+            type: 'stream:complete',
+            finishReason: 'stop',
+            usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+          };
         }),
       });
       const nonToolRegistry = createProviderRegistry();
@@ -1064,7 +1177,11 @@ describe('ChatService - Tool Calling Integration', () => {
       nonToolProvider.executeStream = vi.fn().mockImplementation(async function* (request) {
         capturedRequest = request;
         yield { type: 'stream:delta', delta: 'Hello!' };
-        yield { type: 'stream:complete', finishReason: 'stop', usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } };
+        yield {
+          type: 'stream:complete',
+          finishReason: 'stop',
+          usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+        };
       });
 
       const assistantMessageId = await nonToolChatService.sendMessage(conversationId, 'Hello');
@@ -1089,15 +1206,17 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
@@ -1118,7 +1237,7 @@ describe('ChatService - Tool Calling Integration', () => {
       const toolMessages = messages.filter(m => m.role === 'tool');
       // Tool should have been executed and turn completed
       expect(toolMessages.length).toBe(1);
-      
+
       // Verify turn is completed by checking service state
       const snapshot = toolExecutionService.getGlobalSnapshot();
       expect(snapshot.activeTurns).toBe(0);
@@ -1129,37 +1248,43 @@ describe('ChatService - Tool Calling Integration', () => {
 
       // Register slow tool
       toolRegistry.unregister('get_weather');
-      toolRegistry.register(makeToolDefinition({
-        execute: vi.fn().mockImplementation(async () => {
-          await new Promise(resolve => setTimeout(resolve, 500));
-          return { temperature: 22 };
-        }),
-      }));
+      toolRegistry.register(
+        makeToolDefinition({
+          execute: vi.fn().mockImplementation(async () => {
+            await new Promise(resolve => setTimeout(resolve, 500));
+            return { temperature: 22 };
+          }),
+        })
+      );
 
       const responses = [
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Cancelled.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Cancelled.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -1191,26 +1316,30 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Weather retrieved.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Weather retrieved.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -1237,34 +1366,40 @@ describe('ChatService - Tool Calling Integration', () => {
 
       // Register a tool that fails
       toolRegistry.unregister('get_weather');
-      toolRegistry.register(makeToolDefinition({
-        execute: vi.fn().mockRejectedValue(new Error('API error')),
-      }));
+      toolRegistry.register(
+        makeToolDefinition({
+          execute: vi.fn().mockRejectedValue(new Error('API error')),
+        })
+      );
 
       const responses = [
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Tool failed.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Tool failed.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -1293,7 +1428,19 @@ describe('ChatService - Tool Calling Integration', () => {
       const persistenceAdapter = {
         initialize: vi.fn().mockResolvedValue(undefined),
         close: vi.fn().mockResolvedValue(undefined),
-        createConversation: vi.fn().mockResolvedValue({ conversation: { id: 'test-conv', workspaceId: 'test', title: 'Test', createdAt: Date.now(), updatedAt: Date.now(), metadata: {} }, error: null }),
+        createConversation: vi
+          .fn()
+          .mockResolvedValue({
+            conversation: {
+              id: 'test-conv',
+              workspaceId: 'test',
+              title: 'Test',
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+              metadata: {},
+            },
+            error: null,
+          }),
         getConversation: vi.fn().mockResolvedValue({ conversation: null, error: null }),
         listConversations: vi.fn().mockResolvedValue({ conversations: [], error: null }),
         updateConversation: vi.fn().mockResolvedValue({ conversation: null, error: null }),
@@ -1321,26 +1468,30 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Weather retrieved.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Weather retrieved.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -1350,7 +1501,10 @@ describe('ChatService - Tool Calling Integration', () => {
         return responses[responseIndex++];
       });
 
-      const assistantMessageId = await persistentChatService.sendMessage(conversationId, 'Weather in NYC');
+      const assistantMessageId = await persistentChatService.sendMessage(
+        conversationId,
+        'Weather in NYC'
+      );
       await new Promise(resolve => setTimeout(resolve, 200));
 
       const messages = persistentChatService.getMessages(conversationId);
@@ -1374,7 +1528,19 @@ describe('ChatService - Tool Calling Integration', () => {
       const persistenceAdapter = {
         initialize: vi.fn().mockResolvedValue(undefined),
         close: vi.fn().mockResolvedValue(undefined),
-        createConversation: vi.fn().mockResolvedValue({ conversation: { id: 'test-conv', workspaceId: 'test', title: 'Test', createdAt: Date.now(), updatedAt: Date.now(), metadata: {} }, error: null }),
+        createConversation: vi
+          .fn()
+          .mockResolvedValue({
+            conversation: {
+              id: 'test-conv',
+              workspaceId: 'test',
+              title: 'Test',
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+              metadata: {},
+            },
+            error: null,
+          }),
         getConversation: vi.fn().mockResolvedValue({ conversation: null, error: null }),
         listConversations: vi.fn().mockResolvedValue({ conversations: [], error: null }),
         updateConversation: vi.fn().mockResolvedValue({ conversation: null, error: null }),
@@ -1396,35 +1562,41 @@ describe('ChatService - Tool Calling Integration', () => {
         persistenceAdapter,
       });
 
-      const conversationId = persistentChatService.createConversation('Assistant ToolCalls Persistence').id;
+      const conversationId = persistentChatService.createConversation(
+        'Assistant ToolCalls Persistence'
+      ).id;
 
       const responses = [
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [
-                { id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } },
-                { id: 'call-2', name: 'get_weather', arguments: { location: 'LA' } },
-              ],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [
+                  { id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } },
+                  { id: 'call-2', name: 'get_weather', arguments: { location: 'LA' } },
+                ],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Weather retrieved.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Weather retrieved.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -1434,7 +1606,10 @@ describe('ChatService - Tool Calling Integration', () => {
         return responses[responseIndex++];
       });
 
-      const assistantMessageId = await persistentChatService.sendMessage(conversationId, 'Weather in NYC and LA');
+      const assistantMessageId = await persistentChatService.sendMessage(
+        conversationId,
+        'Weather in NYC and LA'
+      );
       await new Promise(resolve => setTimeout(resolve, 200));
 
       const messages = persistentChatService.getMessages(conversationId);
@@ -1455,40 +1630,46 @@ describe('ChatService - Tool Calling Integration', () => {
 
       // Register 6 tools
       for (let i = 0; i < 6; i++) {
-        toolRegistry.register(makeToolDefinition({
-          name: `tool_${i}`,
-          execute: vi.fn().mockResolvedValue({ result: i }),
-        }));
+        toolRegistry.register(
+          makeToolDefinition({
+            name: `tool_${i}`,
+            execute: vi.fn().mockResolvedValue({ result: i }),
+          })
+        );
       }
 
       const responses = [
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: Array.from({ length: 6 }, (_, i) => ({
-                id: `call-${i}`,
-                name: `tool_${i}`,
-                arguments: { value: i },
-              })),
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: Array.from({ length: 6 }, (_, i) => ({
+                  id: `call-${i}`,
+                  name: `tool_${i}`,
+                  arguments: { value: i },
+                })),
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Done.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Done.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -1518,19 +1699,21 @@ describe('ChatService - Tool Calling Integration', () => {
           return {
             id: `response-${callCount}`,
             model: modelId,
-            choices: [{
-              index: 0,
-              message: {
-                role: 'assistant',
-                content: '',
-                toolCalls: Array.from({ length: 5 }, (_, i) => ({
-                  id: `call-${callCount}-${i}`,
-                  name: 'get_weather',
-                  arguments: { location: `City ${callCount}-${i}` },
-                })),
+            choices: [
+              {
+                index: 0,
+                message: {
+                  role: 'assistant',
+                  content: '',
+                  toolCalls: Array.from({ length: 5 }, (_, i) => ({
+                    id: `call-${callCount}-${i}`,
+                    name: 'get_weather',
+                    arguments: { location: `City ${callCount}-${i}` },
+                  })),
+                },
+                finishReason: 'tool_calls',
               },
-              finishReason: 'tool_calls',
-            }],
+            ],
             usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
             finishReason: 'tool_calls',
           };
@@ -1539,10 +1722,16 @@ describe('ChatService - Tool Calling Integration', () => {
           return {
             id: `response-${callCount}`,
             model: modelId,
-            choices: [{
-              index: 0,
-              message: { role: 'assistant', content: 'Should not reach here', finishReason: 'stop' },
-            }],
+            choices: [
+              {
+                index: 0,
+                message: {
+                  role: 'assistant',
+                  content: 'Should not reach here',
+                  finishReason: 'stop',
+                },
+              },
+            ],
             usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
             finishReason: 'stop',
           };
@@ -1565,40 +1754,46 @@ describe('ChatService - Tool Calling Integration', () => {
       const conversationId = chatService.createConversation('Ten Calls One Response').id;
 
       for (let i = 0; i < 10; i++) {
-        toolRegistry.register(makeToolDefinition({
-          name: `tool_${i}`,
-          execute: vi.fn().mockResolvedValue({ result: i }),
-        }));
+        toolRegistry.register(
+          makeToolDefinition({
+            name: `tool_${i}`,
+            execute: vi.fn().mockResolvedValue({ result: i }),
+          })
+        );
       }
 
       const responses = [
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: Array.from({ length: 10 }, (_, i) => ({
-                id: `call-${i}`,
-                name: `tool_${i}`,
-                arguments: { value: i },
-              })),
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: Array.from({ length: 10 }, (_, i) => ({
+                  id: `call-${i}`,
+                  name: `tool_${i}`,
+                  arguments: { value: i },
+                })),
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Done.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Done.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -1626,49 +1821,55 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: Array.from({ length: 20 }, (_, i) => ({
-                id: `call-1-${i}`,
-                name: 'get_weather',
-                arguments: { location: `City ${i}` },
-              })),
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: Array.from({ length: 20 }, (_, i) => ({
+                  id: `call-1-${i}`,
+                  name: 'get_weather',
+                  arguments: { location: `City ${i}` },
+                })),
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: Array.from({ length: 10 }, (_, i) => ({
-                id: `call-2-${i}`,
-                name: 'get_weather',
-                arguments: { location: `City ${i}` },
-              })),
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: Array.from({ length: 10 }, (_, i) => ({
+                  id: `call-2-${i}`,
+                  name: 'get_weather',
+                  arguments: { location: `City ${i}` },
+                })),
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-3',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Limit reached.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Limit reached.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'stop',
         },
@@ -1685,14 +1886,14 @@ describe('ChatService - Tool Calling Integration', () => {
       const toolMessages = messages.filter(m => m.role === 'tool');
       // Should execute 25 total (20 + 5 successful), plus 5 rejected with TOOL_RESOURCE_LIMIT = 30 tool messages
       expect(toolMessages.length).toBe(30);
-      
+
       // Check that 5 calls have TOOL_RESOURCE_LIMIT error
       const limitErrors = toolMessages.filter(m => {
         const content = JSON.parse(m.content);
         return content.error?.code === 'TOOL_RESOURCE_LIMIT';
       });
       expect(limitErrors.length).toBe(5);
-      
+
       // Check that 25 calls succeeded (no error in content)
       const successfulCalls = toolMessages.filter(m => {
         const content = JSON.parse(m.content);
@@ -1710,7 +1911,7 @@ describe('ChatService - Tool Calling Integration', () => {
       const originalCreateTurn = toolExecutionService.createTurn.bind(toolExecutionService);
       let turnCreationCount = 0;
       let createdTurn: ToolExecutionTurn | null = null;
-      toolExecutionService.createTurn = vi.fn().mockImplementation((options) => {
+      toolExecutionService.createTurn = vi.fn().mockImplementation(options => {
         turnCreationCount++;
         const turn = originalCreateTurn(options);
         if (!createdTurn) createdTurn = turn;
@@ -1718,47 +1919,53 @@ describe('ChatService - Tool Calling Integration', () => {
       });
 
       // First response: tool calls
-      // Second response: tool calls  
+      // Second response: tool calls
       // Third response: final answer
       const responses = [
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-2', name: 'get_weather', arguments: { location: 'LA' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-2', name: 'get_weather', arguments: { location: 'LA' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-3',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Weather retrieved for both cities.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Weather retrieved for both cities.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'stop',
         },
@@ -1768,12 +1975,15 @@ describe('ChatService - Tool Calling Integration', () => {
         return responses[responseIndex++];
       });
 
-      const assistantMessageId = await chatService.sendMessage(conversationId, 'Weather in NYC and LA');
+      const assistantMessageId = await chatService.sendMessage(
+        conversationId,
+        'Weather in NYC and LA'
+      );
       await new Promise(resolve => setTimeout(resolve, 300));
 
       // Only one turn should have been created for the entire interaction
       expect(turnCreationCount).toBe(1);
-      
+
       // The turn should be disposed after completion (dispose() sets status to 'disposed')
       expect(createdTurn?.status).toBe('disposed');
 
@@ -1787,40 +1997,46 @@ describe('ChatService - Tool Calling Integration', () => {
 
       // Register 8 tools (will require 2 batches of 5 and 3)
       for (let i = 0; i < 8; i++) {
-        toolRegistry.register(makeToolDefinition({
-          name: `tool_${i}`,
-          execute: vi.fn().mockResolvedValue({ result: i }),
-        }));
+        toolRegistry.register(
+          makeToolDefinition({
+            name: `tool_${i}`,
+            execute: vi.fn().mockResolvedValue({ result: i }),
+          })
+        );
       }
 
       const responses = [
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: Array.from({ length: 8 }, (_, i) => ({
-                id: `call-${i}`,
-                name: `tool_${i}`,
-                arguments: { value: i },
-              })),
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: Array.from({ length: 8 }, (_, i) => ({
+                  id: `call-${i}`,
+                  name: `tool_${i}`,
+                  arguments: { value: i },
+                })),
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'All tools executed.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'All tools executed.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'stop',
         },
@@ -1837,7 +2053,7 @@ describe('ChatService - Tool Calling Integration', () => {
       const toolMessages = messages.filter(m => m.role === 'tool');
       // All 8 should execute (2 batches: 5 + 3)
       expect(toolMessages.length).toBe(8);
-      
+
       // Verify turn was reused (only one turn created)
       const snapshot = toolExecutionService.getGlobalSnapshot();
       expect(snapshot.activeTurns).toBe(0); // Turn should be completed and cleaned up
@@ -1854,19 +2070,21 @@ describe('ChatService - Tool Calling Integration', () => {
           return {
             id: `response-${callCount}`,
             model: modelId,
-            choices: [{
-              index: 0,
-              message: {
-                role: 'assistant',
-                content: '',
-                toolCalls: Array.from({ length: 5 }, (_, i) => ({
-                  id: `call-${callCount}-${i}`,
-                  name: 'get_weather',
-                  arguments: { location: `City ${callCount}-${i}` },
-                })),
+            choices: [
+              {
+                index: 0,
+                message: {
+                  role: 'assistant',
+                  content: '',
+                  toolCalls: Array.from({ length: 5 }, (_, i) => ({
+                    id: `call-${callCount}-${i}`,
+                    name: 'get_weather',
+                    arguments: { location: `City ${callCount}-${i}` },
+                  })),
+                },
+                finishReason: 'tool_calls',
               },
-              finishReason: 'tool_calls',
-            }],
+            ],
             usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
             finishReason: 'tool_calls',
           };
@@ -1875,10 +2093,16 @@ describe('ChatService - Tool Calling Integration', () => {
           return {
             id: `response-${callCount}`,
             model: modelId,
-            choices: [{
-              index: 0,
-              message: { role: 'assistant', content: 'Should not reach here', finishReason: 'stop' },
-            }],
+            choices: [
+              {
+                index: 0,
+                message: {
+                  role: 'assistant',
+                  content: 'Should not reach here',
+                  finishReason: 'stop',
+                },
+              },
+            ],
             usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
             finishReason: 'stop',
           };
@@ -1892,7 +2116,7 @@ describe('ChatService - Tool Calling Integration', () => {
       const toolMessages = messages.filter(m => m.role === 'tool');
       // Should only execute 15 calls (3 responses × 5 calls) - well under 25 limit
       expect(toolMessages.length).toBe(15);
-      
+
       // Verify the shared turn's call counter tracked across responses
       // The turn should have callsSubmitted = 15
     });
@@ -1906,49 +2130,55 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: Array.from({ length: 20 }, (_, i) => ({
-                id: `call-1-${i}`,
-                name: 'get_weather',
-                arguments: { location: `City ${i}` },
-              })),
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: Array.from({ length: 20 }, (_, i) => ({
+                  id: `call-1-${i}`,
+                  name: 'get_weather',
+                  arguments: { location: `City ${i}` },
+                })),
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: Array.from({ length: 10 }, (_, i) => ({
-                id: `call-2-${i}`,
-                name: 'get_weather',
-                arguments: { location: `City ${i}` },
-              })),
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: Array.from({ length: 10 }, (_, i) => ({
+                  id: `call-2-${i}`,
+                  name: 'get_weather',
+                  arguments: { location: `City ${i}` },
+                })),
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-3',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Limit reached.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Limit reached.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'stop',
         },
@@ -1965,14 +2195,14 @@ describe('ChatService - Tool Calling Integration', () => {
       const toolMessages = messages.filter(m => m.role === 'tool');
       // Should execute 25 total (20 + 5 successful), plus 5 rejected with TOOL_RESOURCE_LIMIT = 30 tool messages
       expect(toolMessages.length).toBe(30);
-      
+
       // Check that 5 calls have TOOL_RESOURCE_LIMIT error
       const limitErrors = toolMessages.filter(m => {
         const content = JSON.parse(m.content);
         return content.error?.code === 'TOOL_RESOURCE_LIMIT';
       });
       expect(limitErrors.length).toBe(5);
-      
+
       // Check that 25 calls succeeded (no error in content)
       const successfulCalls = toolMessages.filter(m => {
         const content = JSON.parse(m.content);
@@ -1987,7 +2217,7 @@ describe('ChatService - Tool Calling Integration', () => {
       // Track turn creation to verify deadline behavior
       const originalCreateTurn = toolExecutionService.createTurn.bind(toolExecutionService);
       let createdTurn: ToolExecutionTurn | null = null;
-      toolExecutionService.createTurn = vi.fn().mockImplementation((options) => {
+      toolExecutionService.createTurn = vi.fn().mockImplementation(options => {
         const turn = originalCreateTurn(options);
         if (!createdTurn) createdTurn = turn;
         return turn;
@@ -1997,41 +2227,47 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-2', name: 'get_weather', arguments: { location: 'LA' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-2', name: 'get_weather', arguments: { location: 'LA' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-3',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Done.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Done.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'stop',
         },
@@ -2041,7 +2277,10 @@ describe('ChatService - Tool Calling Integration', () => {
         return responses[responseIndex++];
       });
 
-      const assistantMessageId = await chatService.sendMessage(conversationId, 'Weather in NYC and LA');
+      const assistantMessageId = await chatService.sendMessage(
+        conversationId,
+        'Weather in NYC and LA'
+      );
       await new Promise(resolve => setTimeout(resolve, 300));
 
       // Verify the turn was created and used for both tool executions
@@ -2051,7 +2290,7 @@ describe('ChatService - Tool Calling Integration', () => {
       const messages = chatService.getMessages(conversationId);
       const toolMessages = messages.filter(m => m.role === 'tool');
       expect(toolMessages.length).toBe(2);
-      
+
       // Turn should be disposed after completion
       expect(createdTurn?.status).toBe('disposed');
     });
@@ -2061,37 +2300,43 @@ describe('ChatService - Tool Calling Integration', () => {
 
       // Register slow tool
       toolRegistry.unregister('get_weather');
-      toolRegistry.register(makeToolDefinition({
-        execute: vi.fn().mockImplementation(async () => {
-          await new Promise(resolve => setTimeout(resolve, 500));
-          return { temperature: 22 };
-        }),
-      }));
+      toolRegistry.register(
+        makeToolDefinition({
+          execute: vi.fn().mockImplementation(async () => {
+            await new Promise(resolve => setTimeout(resolve, 500));
+            return { temperature: 22 };
+          }),
+        })
+      );
 
       const responses = [
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Cancelled.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Cancelled.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -2124,15 +2369,17 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
@@ -2153,7 +2400,7 @@ describe('ChatService - Tool Calling Integration', () => {
       const toolMessages = messages.filter(m => m.role === 'tool');
       // Tool should have been executed
       expect(toolMessages.length).toBe(1);
-      
+
       // Verify turn is cleaned up
       const snapshot = toolExecutionService.getGlobalSnapshot();
       expect(snapshot.activeTurns).toBe(0);
@@ -2166,26 +2413,30 @@ describe('ChatService - Tool Calling Integration', () => {
         {
           id: 'response-1',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: {
-              role: 'assistant',
-              content: '',
-              toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
             },
-            finishReason: 'tool_calls',
-          }],
+          ],
           usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
         },
         {
           id: 'response-2',
           model: modelId,
-          choices: [{
-            index: 0,
-            message: { role: 'assistant', content: 'Weather retrieved.' },
-            finishReason: 'stop',
-          }],
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Weather retrieved.' },
+              finishReason: 'stop',
+            },
+          ],
           usage: { promptTokens: 15, completionTokens: 10, totalTokens: 25 },
           finishReason: 'stop',
         },
@@ -2209,7 +2460,9 @@ describe('ChatService - Tool Calling Integration', () => {
 
     it('should enforce model interaction cycle limit (maxIterationsPerTurn)', async () => {
       // Create service with low iteration limit
-      const limitedExecutor = new ToolExecutor(toolRegistry, { permissionPolicy: makePermissionPolicy() });
+      const limitedExecutor = new ToolExecutor(toolRegistry, {
+        permissionPolicy: makePermissionPolicy(),
+      });
       const limitedService = new ToolExecutionService(limitedExecutor, {
         config: { ...DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG, maxIterationsPerTurn: 2 },
       });
@@ -2225,21 +2478,25 @@ describe('ChatService - Tool Calling Integration', () => {
       const conversationId = limitedChatService.createConversation('Max Iterations').id;
 
       // Mock always returns tool_calls - should stop after 2 iterations
-      limitedChatService.getProviderRegistry().get(providerId)!.execute = vi.fn().mockResolvedValue({
-        id: 'response-1',
-        model: modelId,
-        choices: [{
-          index: 0,
-          message: {
-            role: 'assistant',
-            content: '',
-            toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
-          },
+      limitedChatService.getProviderRegistry().get(providerId)!.execute = vi
+        .fn()
+        .mockResolvedValue({
+          id: 'response-1',
+          model: modelId,
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '',
+                toolCalls: [{ id: 'call-1', name: 'get_weather', arguments: { location: 'NYC' } }],
+              },
+              finishReason: 'tool_calls',
+            },
+          ],
+          usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
           finishReason: 'tool_calls',
-        }],
-        usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
-        finishReason: 'tool_calls',
-      });
+        });
 
       const assistantMessageId = await limitedChatService.sendMessage(conversationId, 'Loop');
       await new Promise(resolve => setTimeout(resolve, 500));

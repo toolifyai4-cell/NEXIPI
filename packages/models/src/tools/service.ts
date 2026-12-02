@@ -1,13 +1,6 @@
 import { createNoopLogger, type Logger } from '@nexipi/core';
-import {
-  ToolErrorCode,
-  createToolError,
-  isToolError,
-} from './errors.js';
-import type {
-  ToolExecutionContext,
-  ToolExecutionResult,
-} from './types.js';
+import { ToolErrorCode, createToolError, isToolError } from './errors.js';
+import type { ToolExecutionContext, ToolExecutionResult } from './types.js';
 import type { ToolExecutor } from './executor.js';
 
 /**
@@ -41,7 +34,9 @@ export const DEFAULT_TOOL_EXECUTION_SERVICE_CONFIG: ToolExecutionServiceConfig =
 };
 
 function isPositiveInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && Number.isInteger(value) && value > 0;
+  return (
+    typeof value === 'number' && Number.isFinite(value) && Number.isInteger(value) && value > 0
+  );
 }
 
 export function validateToolExecutionServiceConfig(input: unknown): ToolExecutionServiceConfig {
@@ -67,7 +62,9 @@ export function validateToolExecutionServiceConfig(input: unknown): ToolExecutio
   const maxCallsPerBatch = merged['maxCallsPerBatch'] as number;
   const maxCallsPerTurn = merged['maxCallsPerTurn'] as number;
   if (maxCallsPerBatch > maxCallsPerTurn) {
-    throw new Error("ToolExecutionService config 'maxCallsPerBatch' must not exceed 'maxCallsPerTurn'");
+    throw new Error(
+      "ToolExecutionService config 'maxCallsPerBatch' must not exceed 'maxCallsPerTurn'"
+    );
   }
 
   return merged as unknown as ToolExecutionServiceConfig;
@@ -77,7 +74,9 @@ function cancelledResult(toolName?: string): ToolExecutionResult {
   const name = toolName ?? 'unknown';
   return {
     kind: 'failure',
-    error: createToolError(ToolErrorCode.TOOL_CANCELLED, `Tool '${name}' was cancelled`, { toolName: name }),
+    error: createToolError(ToolErrorCode.TOOL_CANCELLED, `Tool '${name}' was cancelled`, {
+      toolName: name,
+    }),
     truncated: false,
     executionMs: 0,
   };
@@ -87,7 +86,11 @@ function timeoutResult(toolName?: string): ToolExecutionResult {
   const name = toolName ?? 'unknown';
   return {
     kind: 'failure',
-    error: createToolError(ToolErrorCode.TOOL_TIMEOUT, `Tool '${name}' exceeded its per-execution time limit`, { toolName: name }),
+    error: createToolError(
+      ToolErrorCode.TOOL_TIMEOUT,
+      `Tool '${name}' exceeded its per-execution time limit`,
+      { toolName: name }
+    ),
     truncated: false,
     executionMs: 0,
   };
@@ -175,7 +178,10 @@ export class ToolExecutionTurn {
     this.logger = service.logger;
     this.id = id;
     this.signal = this.cancellationController.signal;
-    this.deadlineTimer = setTimeout(() => this.handleDeadlineExpiry(), this.config.maxTotalExecutionTimePerTurnMs);
+    this.deadlineTimer = setTimeout(
+      () => this.handleDeadlineExpiry(),
+      this.config.maxTotalExecutionTimePerTurnMs
+    );
   }
 
   get status(): TurnStatus {
@@ -206,10 +212,15 @@ export class ToolExecutionTurn {
     return Date.now() + this.config.maxTotalExecutionTimePerTurnMs;
   }
 
-  async submitBatch(calls: readonly ToolCall[], context: ToolExecutionContext): Promise<readonly ToolExecutionResult[]> {
+  async submitBatch(
+    calls: readonly ToolCall[],
+    context: ToolExecutionContext
+  ): Promise<readonly ToolExecutionResult[]> {
     await this.acquireSubmissionLock();
     let release: () => void;
-    const lock = new Promise<void>((resolve) => { release = resolve; });
+    const lock = new Promise<void>(resolve => {
+      release = resolve;
+    });
     this.submissionLock = lock;
     try {
       this.ensureActive();
@@ -242,7 +253,7 @@ export class ToolExecutionTurn {
         this.service.admitEntry(entry);
       }
 
-      return Promise.all(entries.map((e) => e.promise));
+      return Promise.all(entries.map(e => e.promise));
     } finally {
       release!();
     }
@@ -338,7 +349,12 @@ class CallEntry {
   private resolve!: (result: ToolExecutionResult) => void;
   private reject!: (error: Error) => void;
 
-  constructor(turn: ToolExecutionTurn, toolName: string, input: unknown, context: ToolExecutionContext) {
+  constructor(
+    turn: ToolExecutionTurn,
+    toolName: string,
+    input: unknown,
+    context: ToolExecutionContext
+  ) {
     this.turn = turn;
     this.toolName = toolName;
     this.input = input;
@@ -493,15 +509,15 @@ export class ToolExecutionService {
       const timeoutPromise = new Promise<void>((_, reject) => {
         setTimeout(() => reject(new Error('drain timeout')), timeoutMs);
       });
-      
+
       await Promise.race([this.drainPromise, timeoutPromise]);
-      
+
       // Wait for underlying promises to settle
       await this.waitForUnderlyings(Math.max(100, timeoutMs - (Date.now() - startTime)));
-      
+
       // Check if all underlying promises have actually settled
       const underlyingSettled = this.activeUnderlyings.size === 0;
-      
+
       return {
         settled: underlyingSettled,
         activeExecutions: underlyingSettled ? 0 : this.globalActiveCount,
@@ -529,12 +545,12 @@ export class ToolExecutionService {
     if (this.disposed) return;
     this.disposed = true;
     this.closing = true;
-    
+
     // Signal drain completion if in progress
     if (this.drainPromise && this.drainResolve) {
       this.drainResolve();
     }
-    
+
     for (const turn of this.turns) {
       turn.dispose();
     }
@@ -584,7 +600,12 @@ export class ToolExecutionService {
     } else {
       // Check global queue capacity before queuing
       if (this.globalQueuedCount >= this.config.maxQueuedCalls) {
-        entry.resolveWith(resourceLimitResult(entry.toolName, `Global queued call limit (${this.config.maxQueuedCalls}) exceeded`));
+        entry.resolveWith(
+          resourceLimitResult(
+            entry.toolName,
+            `Global queued call limit (${this.config.maxQueuedCalls}) exceeded`
+          )
+        );
         return;
       }
       entry.status = 'queued';
@@ -598,17 +619,20 @@ export class ToolExecutionService {
     this.globalActiveCount--;
     entry.turn.onEntryComplete(entry);
     entry.status = 'completed';
-    
+
     // Check if drain should complete
     if (this.closing && this.globalActiveCount === 0 && this.drainResolve) {
       this.drainResolve();
     }
-    
+
     this.processQueue();
   }
 
   processQueue(): void {
-    while (this.globalActiveCount < this.config.maxConcurrentExecutions && this.globalQueue.length > 0) {
+    while (
+      this.globalActiveCount < this.config.maxConcurrentExecutions &&
+      this.globalQueue.length > 0
+    ) {
       const entry = this.globalQueue.shift()!;
       if (entry.isCancelled) {
         entry.turn.onEntryRemovedFromQueue();
@@ -686,7 +710,7 @@ export class ToolExecutionService {
 
     let resolved = false;
     let resolveRace!: (result: ToolExecutionResult) => void;
-    const racePromise = new Promise<ToolExecutionResult>((resolve) => {
+    const racePromise = new Promise<ToolExecutionResult>(resolve => {
       resolveRace = resolve;
     });
 
@@ -737,4 +761,3 @@ export class ToolExecutionService {
     }
   }
 }
-
