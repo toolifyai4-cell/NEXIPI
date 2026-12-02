@@ -15,3 +15,16 @@ export * from './executable-policy.js';
 export * from './executable-resolution.js';
 export * from './process-adapter.js';
 export * from './terminal-execution-service.js';
+
+/**
+ * Phase 12 Stage B — Git execution domain public exports.
+ *
+ * Controlled Git inspection adapter, validation, and parsing for read-only
+ * Git operations. No mutating operations are supported.
+ */
+
+export * from './git-contracts.js';
+export * from './git-errors.js';
+export * from './git-validation.js';
+export * from './git-parsing.js';
+export * from './git-adapter.js';

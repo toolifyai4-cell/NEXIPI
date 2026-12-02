@@ -1,0 +1,299 @@
+/**
+ * Phase 12 Stage B — Git adapter unit tests.
+ *
+ * Uses a mocked spawn function to verify the adapter's argument construction,
+ * environment controls, working directory handling, cancellation, and error
+ * mapping without spawning real processes.
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { GitAdapter } from './git-adapter.js';
+import { validateGitRequest } from './git-validation.js';
+import { GitErrorCode, createGitError, isGitError } from './git-errors.js';
+
+// Mock spawnControlledProcess to use an injected spawnFn.
+// We test the adapter by injecting a mock spawnFn into the constructor.
+
+vi.mock('node:child_process', async importOriginal => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  return {
+    ...actual,
+    spawn: vi.fn(),
+  };
+});
+
+import { spawn as mockSpawn } from 'node:child_process';
+
+function createMockChildProcess(
+  exitCode: number,
+  stdout: string,
+  stderr: string,
+  options?: { delayMs?: number; emitError?: Error }
+): ChildProcess {
+  const child = new EventEmitter() as unknown as ChildProcess;
+  child.pid = 1234;
+  child.killed = false;
+  child.kill = vi.fn(() => {
+    child.killed = true;
+    return true;
+  });
+
+  const stdoutStream = new EventEmitter();
+  const stderrStream = new EventEmitter();
+  child.stdout = stdoutStream as unknown as NodeJS.ReadableStream;
+  child.stderr = stderrStream as unknown as NodeJS.ReadableStream;
+
+  const delay = options?.delayMs ?? 0;
+
+  setTimeout(() => {
+    if (options?.emitError) {
+      child.emit('error', options.emitError);
+    } else {
+      stdoutStream.emit('data', Buffer.from(stdout, 'utf8'));
+      stderrStream.emit('data', Buffer.from(stderr, 'utf8'));
+      child.emit('close', exitCode, null);
+    }
+  }, delay);
+
+  return child;
+}
+
+function createValidatedRequest(
+  overrides: {
+    operation?: 'root' | 'status' | 'branch' | 'diff' | 'log' | 'remote';
+    workingDirectory?: string;
+    workspaceId?: string;
+    options?: unknown;
+  } = {}
+): Parameters<typeof validateGitRequest>[0] {
+  return {
+    kind: 'git-request',
+    requestId: 'test-request-1',
+    operation: overrides.operation ?? 'status',
+    workingDirectory: overrides.workingDirectory ?? '/workspace/repo',
+    workspaceId: overrides.workspaceId ?? 'ws_test',
+    options: overrides.options ?? {},
+    proposedAt: Date.now(),
+  };
+}
+
+describe('GitAdapter', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (mockSpawn as ReturnType<typeof vi.fn>).mockReturnValue(createMockChildProcess(0, '', ''));
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('argument construction', () => {
+    it('passes shell: false and separates executable from arguments', async () => {
+      const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '/workspace/repo\n', ''));
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn });
+
+      const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
+      await adapter.execute(request, new AbortController().signal);
+
+      expect(mockSpawnFn).toHaveBeenCalledTimes(1);
+      const call = mockSpawnFn.mock.calls[0]!;
+      expect(call[0]).toBe('git'); // executable separate
+      expect(call[1]).toEqual(['--no-pager', 'rev-parse', '--show-toplevel']); // args separate
+      const spawnOptions = call[2];
+      expect(spawnOptions.shell).toBe(false);
+    });
+
+    it('uses --no-pager for all operations', async () => {
+      const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn });
+
+      for (const operation of ['root', 'status', 'branch', 'diff', 'log', 'remote'] as const) {
+        const request = await validateGitRequest(
+          createValidatedRequest({
+            operation,
+            options: operation === 'log' ? { maxCount: 5 } : {},
+          })
+        );
+        await adapter.execute(request, new AbortController().signal);
+      }
+
+      const calls = mockSpawnFn.mock.calls;
+      expect(calls).toHaveLength(6);
+      for (const call of calls) {
+        expect(call[1][0]).toBe('--no-pager');
+      }
+    });
+
+    it('passes the correct working directory', async () => {
+      const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn });
+
+      const request = await validateGitRequest(
+        createValidatedRequest({ workingDirectory: '/custom/repo/path' })
+      );
+      await adapter.execute(request, new AbortController().signal);
+
+      const call = mockSpawnFn.mock.calls[0]!;
+      expect(call[2].cwd).toBe('/custom/repo/path');
+    });
+
+    it('passes workspace identity through to the result', async () => {
+      const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn });
+
+      const request = await validateGitRequest(
+        createValidatedRequest({ workspaceId: 'ws_custom_123' })
+      );
+      const result = await adapter.execute(request, new AbortController().signal);
+
+      expect(result.workspaceId).toBe('ws_custom_123');
+    });
+
+    it('does not trust model-supplied executable paths; uses configured executable', async () => {
+      const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
+      const adapter = new GitAdapter({ gitExecutable: '/usr/bin/git', spawnFn: mockSpawnFn });
+
+      const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
+      await adapter.execute(request, new AbortController().signal);
+
+      const call = mockSpawnFn.mock.calls[0]!;
+      expect(call[0]).toBe('/usr/bin/git');
+    });
+  });
+
+  describe('environment controls', () => {
+    it('disables pager via --no-pager and GIT_PAGER=cat', async () => {
+      const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn });
+
+      const request = await validateGitRequest(createValidatedRequest({ operation: 'status' }));
+      await adapter.execute(request, new AbortController().signal);
+
+      const call = mockSpawnFn.mock.calls[0]!;
+      const env = call[2].env as Record<string, string>;
+      expect(env['GIT_PAGER']).toBe('cat');
+      expect(env['GIT_TERMINAL_PROMPT']).toBe('0');
+      expect(call[1]).toContain('--no-pager');
+    });
+
+    it('does not include GIT_EXTERNAL_DIFF in the environment', async () => {
+      const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn });
+
+      const request = await validateGitRequest(createValidatedRequest({ operation: 'diff' }));
+      await adapter.execute(request, new AbortController().signal);
+
+      const call = mockSpawnFn.mock.calls[0]!;
+      const env = call[2].env as Record<string, string>;
+      expect(env['GIT_EXTERNAL_DIFF']).toBeUndefined();
+    });
+  });
+
+  describe('cancellation and timeout', () => {
+    it('passes AbortSignal to the spawn adapter', async () => {
+      const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn });
+
+      const controller = new AbortController();
+      const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
+
+      // Start execution, then abort immediately.
+      const promise = adapter.execute(request, controller.signal);
+      controller.abort();
+      await promise;
+
+      const call = mockSpawnFn.mock.calls[0]!;
+      expect(call[2].signal).toBe(controller.signal);
+    });
+
+    it('marks cancelled when spawn is killed', async () => {
+      const child = createMockChildProcess(0, '', '');
+      const killSpy = vi.fn(child.kill);
+      child.kill = killSpy;
+      const mockSpawnFn = vi.fn(() => child);
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn });
+
+      const controller = new AbortController();
+      const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
+
+      const promise = adapter.execute(request, controller.signal);
+      controller.abort();
+      await promise;
+
+      expect(killSpy).toHaveBeenCalled();
+    });
+  });
+
+  describe('error mapping', () => {
+    it('maps ENOENT to GIT_UNAVAILABLE', async () => {
+      const mockSpawnFn = vi.fn(() => {
+        throw new Error('spawn git ENOENT');
+      });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn });
+
+      const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
+      const result = await adapter.execute(request, new AbortController().signal);
+
+      expect(result.error).not.toBeNull();
+      expect(result.error!.code).toBe(GitErrorCode.GIT_UNAVAILABLE);
+      expect(result.data).toBeNull();
+      expect(result.exitCode).toBeNull();
+    });
+
+    it('maps not-a-repository errors to GIT_NOT_A_REPOSITORY', async () => {
+      const mockSpawnFn = vi.fn(() =>
+        createMockChildProcess(128, '', "fatal: not a git repository: '/workspace/not-a-repo'")
+      );
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn });
+
+      const request = await validateGitRequest(createValidatedRequest({ operation: 'status' }));
+      const result = await adapter.execute(request, new AbortController().signal);
+
+      expect(result.error).not.toBeNull();
+      expect(result.error!.code).toBe(GitErrorCode.GIT_NOT_A_REPOSITORY);
+      expect(result.exitCode).toBe(128);
+    });
+
+    it('returns structured result with exit code for successful operations', async () => {
+      const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '/workspace/repo\n', ''));
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn });
+
+      const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
+      const result = await adapter.execute(request, new AbortController().signal);
+
+      expect(result.exitCode).toBe(0);
+      expect(result.error).toBeNull();
+      expect(result.data).not.toBeNull();
+      expect((result.data as { repositoryRoot: string }).repositoryRoot).toBe('/workspace/repo');
+    });
+  });
+
+  describe('unsupported operations', () => {
+    it('throws GitError for unsupported operation in buildGitArgs', async () => {
+      // validateGitRequest already rejects unsupported operations, but test
+      // that the adapter's buildGitArgs path is defensive.
+      const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn });
+
+      // Construct a request with an invalid operation directly (bypassing validation)
+      const invalidRequest = {
+        kind: 'validated-git-request',
+        request: {
+          kind: 'git-request',
+          requestId: 'test',
+          operation: 'push' as any,
+          workingDirectory: '/workspace',
+          workspaceId: 'ws',
+          options: { kind: 'root' },
+          proposedAt: Date.now(),
+        },
+      };
+
+      await expect(adapter.execute(invalidRequest as never)).rejects.toMatchObject({
+        code: GitErrorCode.GIT_UNSUPPORTED_OPERATION,
+      });
+    });
+  });
+});
