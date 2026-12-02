@@ -1561,26 +1561,14 @@ class NexiPiSidebarProvider implements vscode.WebviewViewProvider {
           const payload = msg.payload as
             { commandId?: string; decision?: string; status?: string; reason?: string } | undefined;
           this._logger.info('Terminal decision received from webview', { payload });
-          // Trusted decisions are established exclusively by the orchestrator's
-          // trusted decision provider. A webview-originated terminalDecision is
-          // acknowledged only; it must not forge an authoritative terminal
-          // outcome (approved, completed, failed, cancelled, or rejected). The
-          // status echoed back is a UI acknowledgment ('pending'), not an
-          // extension-confirmed result. Only extension-originated results
+          // A webview-originated terminalDecision is a request only, never an
+          // authoritative status update. The extension must NOT echo it back as
+          // a `terminalDecision` message: doing so would let the webview reset
+          // or forge a command's terminal status (approved, completed, failed,
+          // cancelled, rejected, or pending). Only extension-originated results
           // (delivered via notifyTerminalDecision) establish authoritative UI
-          // status. Stale or unknown command IDs are ignored below by the
-          // webview; the extension does not mutate execution state here.
-          if (payload?.commandId) {
-            void this._view?.webview.postMessage({
-              type: 'terminalDecision',
-              payload: {
-                commandId: payload.commandId,
-                decision: (payload.decision as 'approve' | 'reject' | 'cancel' | 'dismiss') ?? null,
-                status: 'pending',
-                reason: payload.reason,
-              },
-            });
-          }
+          // status. No acknowledgement is posted here; silence is not a
+          // decision. Execution state is not mutated by this handler.
           break;
         }
         default:

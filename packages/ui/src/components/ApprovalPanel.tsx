@@ -329,10 +329,10 @@ export function ApprovalPanel({
                   <button
                     type="button"
                     className="nexipi-approval-btn nexipi-approval-btn--reject"
-                    onClick={() => onTerminalDecision(command.commandId, 'reject', 'rejected')}
-                    aria-label={`Reject terminal command ${command.executable}`}
+                    onClick={() => {}}
+                    aria-label={`Dismiss terminal command ${command.executable}`}
                   >
-                    Reject
+                    Dismiss
                   </button>
                 </div>
               ) : (

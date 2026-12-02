@@ -169,7 +169,7 @@ describe('ApprovalPanel', () => {
         screen.getByRole('button', { name: /Approve terminal command echo/i })
       ).toBeInTheDocument();
       expect(
-        screen.getByRole('button', { name: /Reject terminal command echo/i })
+        screen.getByRole('button', { name: /Dismiss terminal command echo/i })
       ).toBeInTheDocument();
     });
 
@@ -205,7 +205,7 @@ describe('ApprovalPanel', () => {
       expect(onTerminalDecision).not.toHaveBeenCalled();
     });
 
-    it('calls onTerminalDecision with reject when rejecting a terminal command', () => {
+    it('does not call onTerminalDecision when dismissing a terminal command (no rejection claim)', () => {
       const onTerminalCommand = vi.fn();
       const onTerminalDecision = vi.fn();
       render(
@@ -218,9 +218,12 @@ describe('ApprovalPanel', () => {
         />
       );
 
-      fireEvent.click(screen.getByRole('button', { name: /Reject terminal command echo/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Dismiss terminal command echo/i }));
 
-      expect(onTerminalDecision).toHaveBeenCalledWith('tc-1', 'reject', 'rejected');
+      // Dismissing a terminal command must not claim to reject execution.
+      // Rejection is handled exclusively through the trusted native approval
+      // dialog, not via a webview-originated terminalDecision.
+      expect(onTerminalDecision).not.toHaveBeenCalled();
       expect(onTerminalCommand).not.toHaveBeenCalled();
     });
 

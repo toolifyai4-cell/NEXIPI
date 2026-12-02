@@ -336,6 +336,47 @@ vi.mock('vscode', () => ({
         })
       );
     });
+
+    it('does not echo a webview-originated terminalDecision as an authoritative status update', async () => {
+      await extensionModule.activate(mockContext as unknown as vscode.ExtensionContext);
+
+      const registerCall = (vscode.window.registerWebviewViewProvider as ReturnType<typeof vi.fn>)
+        .mock.calls[0];
+      const provider = registerCall[1];
+
+      provider.resolveWebviewView(
+        mockWebviewView as unknown as vscode.WebviewView,
+        {} as vscode.WebviewViewResolveContext,
+        {} as vscode.CancellationToken
+      );
+
+      const messageHandler = (
+        mockWebviewView.webview.onDidReceiveMessage as ReturnType<typeof vi.fn>
+      ).mock.calls[0][0];
+
+      // A webview-originated terminalDecision with a forged 'completed' status
+      // must not be echoed back as an authoritative UI status update.
+      messageHandler({
+        type: 'terminalDecision',
+        payload: { commandId: 'tc-1', decision: 'reject', status: 'completed', reason: 'forged' },
+      });
+
+      // Wait for async handler to settle.
+      await new Promise(resolve => setImmediate(resolve));
+
+      const calls = mockWebviewView.webview.postMessage.mock.calls;
+      // The extension must not post a terminalDecision echoing the webview's
+      // supplied status (completed / pending / rejected / etc.). Only
+      // extension-originated results (via notifyTerminalDecision) may do so.
+      expect(
+        calls.some(
+          call =>
+            call[0].type === 'terminalDecision' &&
+            call[0].payload.commandId === 'tc-1' &&
+            call[0].payload.status !== undefined
+        )
+      ).toBe(false);
+    });
   });
 
   describe('Shutdown sequence regression tests', () => {
