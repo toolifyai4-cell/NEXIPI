@@ -23,6 +23,9 @@ import {
   TerminalApprovalOrchestrator,
   type TerminalApprovalOrchestratorOptions,
 } from '../terminal-approval-orchestrator.js';
+import {
+  TerminalTrustedAuthorizationVerifier,
+} from '../terminal-trusted-authorization-verifier.js';
 import type {
   TerminalCommand,
   TerminalExecutionRequest,
@@ -647,6 +650,288 @@ describe('TerminalApprovalOrchestrator — execution lifecycle', () => {
       });
     } finally {
       await local.dispose();
+    }
+  });
+});
+
+describe('TerminalApprovalOrchestrator — end-to-end trusted authorization (real services)', () => {
+  // Wires the real TerminalTrustedAuthorizationVerifier, a real
+  // TerminalExecutionService (mocked spawn), and the real
+  // TrustedApprovalService-backed orchestrator. This proves a
+  // model-originated run_terminal request follows the trusted approval path
+  // end-to-end, with no mocked submit/verifier seam.
+  interface E2eHarness {
+    foundation: typeof PersistenceFoundation extends never ? unknown : InstanceType<typeof PersistenceFoundation>;
+    db: SQLDatabase;
+    orchestrator: TerminalApprovalOrchestrator;
+    executionService: TerminalExecutionService;
+    verifier: TerminalTrustedAuthorizationVerifier;
+    spawnFn: ReturnType<typeof vi.fn>;
+    gate: {
+      provider: TrustedDecisionProvider;
+      settle: (value: TrustedUserDecision | null) => void;
+    };
+    dispose: () => Promise<void>;
+  }
+
+  function makeE2eSpawnFn(exitCode: number = 0): { fn: ReturnType<typeof vi.fn> } {
+    const fn = vi.fn(() => {
+      const mock: any = {
+        pid: 9999,
+        killed: false,
+        kill: () => true,
+        stdout: { on: () => mock },
+        stderr: { on: () => mock },
+        on: (event: string, handler: any) => {
+          if (event === 'close') {
+            handler(exitCode, null);
+          }
+          return mock;
+        },
+        emit: () => mock,
+      };
+      return mock;
+    });
+    return { fn };
+  }
+
+  async function createE2eHarness(
+    overrides: {
+      spawnExitCode?: number;
+      boundaryValidator?: WorkspaceBoundaryValidator;
+      killProcessTreeFn?: (pid: number, signal?: string) => boolean;
+    } = {}
+  ): Promise<E2eHarness> {
+    const foundation = new PersistenceFoundation();
+    await foundation.init();
+    const db = foundation.getRawDatabase() as SQLDatabase;
+    const proposalRepo = new SqlJsProposalRepository(db);
+    const approvalRepo = new SqlJsApprovalRepository(db);
+    const proposalPort = new ProposalRepositoryAdapter(proposalRepo);
+    const approvalPort = new ApprovalRepositoryAdapter(approvalRepo);
+
+    // Pre-create a proposal matching the default command's binding content hash
+    // so the orchestrator can persist its approval decision against it.
+    await createProposalInRepo(proposalRepo);
+
+    const gate = makeGate();
+    const now = defaultNow;
+    const service = createTrustedApprovalService({
+      proposals: proposalPort,
+      approvals: approvalPort,
+      trustedDecisionProvider: gate.provider,
+      now,
+      createApprovalId: () => 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    });
+
+    const verifier = new TerminalTrustedAuthorizationVerifier({
+      trustedApprovalService: service,
+      approvals: approvalPort,
+      now,
+      logger: makeLogger(),
+    });
+
+    const { fn } = makeE2eSpawnFn(overrides.spawnExitCode);
+    const executionService = new TerminalExecutionService({
+      executableResolver: new DefaultExecutableResolver('posix'),
+      executablePolicy: new DefaultExecutablePolicy('posix'),
+      limits: DEFAULT_TERMINAL_EXECUTION_SERVICE_LIMITS,
+      logger: makeLogger(),
+      spawnFn: fn,
+      killProcessTreeFn: overrides.killProcessTreeFn,
+      trustedAuthorizationVerifier: verifier,
+      workspaceBoundaryValidator: overrides.boundaryValidator,
+    });
+
+    const orchestrator = new TerminalApprovalOrchestrator({
+      trustedApprovalService: service,
+      trustedDecisionProvider: gate.provider,
+      approvals: approvalPort,
+      terminalExecutionService: executionService,
+      executableResolver: new DefaultExecutableResolver('posix'),
+      limits: DEFAULT_TERMINAL_EXECUTION_SERVICE_LIMITS,
+      workspaceBoundaryValidator: overrides.boundaryValidator,
+      now,
+      createApprovalId: () => 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+      logger: makeLogger(),
+    });
+
+    return {
+      foundation,
+      db,
+      orchestrator,
+      executionService,
+      verifier,
+      spawnFn: fn,
+      gate: {
+        provider: gate.provider,
+        settle: (value: TrustedUserDecision | null) => gate.settle(value),
+      },
+      dispose: async () => {
+        await orchestrator.dispose();
+        foundation.close();
+      },
+    };
+  }
+
+  function settleApprove(h: E2eHarness): void {
+    h.gate.settle({
+      decision: 'approve',
+      boundary: 'test-boundary',
+      decidedAt: NOW,
+      expiresAt: null,
+    } as TrustedUserDecision);
+  }
+
+  it('approves and executes through the real trusted path end to end', async () => {
+    const h = await createE2eHarness();
+    try {
+      settleApprove(h);
+
+      const command = makeCommand();
+      const result = await h.orchestrator.executeTerminalCommand(command);
+
+      expect(result.state).toBe('completed');
+      expect(result.exitCode).toBe(0);
+      expect(result.terminationStatus).toBe('confirmed');
+      // The real execution service was reached and spawned exactly once.
+      expect(h.spawnFn).toHaveBeenCalledTimes(1);
+      // The real verifier was consulted before spawn.
+      expect(h.verifier.usedCapabilityIdsSnapshot).toHaveLength(1);
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it('rejects without spawning when the user rejects', async () => {
+    const h = await createE2eHarness();
+    try {
+      h.gate.settle({
+        decision: 'reject',
+        boundary: 'test-boundary',
+        decidedAt: NOW,
+        expiresAt: null,
+      } as TrustedUserDecision);
+
+      const result = await h.orchestrator.executeTerminalCommand(makeCommand());
+
+      expect(result.state).toBe('rejected');
+      expect(h.spawnFn).not.toHaveBeenCalled();
+      expect(h.verifier.usedCapabilityIdsSnapshot).toHaveLength(0);
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it('cancels without spawning when the provider returns no decision', async () => {
+    const h = await createE2eHarness();
+    try {
+      h.gate.settle(null);
+
+      const result = await h.orchestrator.executeTerminalCommand(makeCommand());
+
+      expect(result.state).toBe('cancelled');
+      expect(h.spawnFn).not.toHaveBeenCalled();
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it('prevents spawn when the final workspace boundary check fails', async () => {
+    const rejectingValidator: WorkspaceBoundaryValidator = {
+      async validate(): Promise<void> {
+        throw new Error('Working directory outside authorized workspace');
+      },
+    };
+    const h = await createE2eHarness({ boundaryValidator: rejectingValidator });
+    try {
+      settleApprove(h);
+
+      const result = await h.orchestrator.executeTerminalCommand(makeCommand());
+
+      expect(result.state).toBe('failed');
+      expect(h.spawnFn).not.toHaveBeenCalled();
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it('returns a rejected result when the orchestrator is disposed before approval', async () => {
+    const h = await createE2eHarness();
+    try {
+      await h.orchestrator.dispose();
+
+      const result = await h.orchestrator.executeTerminalCommand(makeCommand());
+
+      expect(result.state).toBe('rejected');
+      expect(result.error?.code).toBe('TERMINAL_UNSUPPORTED_CONFIGURATION');
+      expect(h.spawnFn).not.toHaveBeenCalled();
+    } finally {
+      await h.dispose();
+    }
+  });
+
+  it('cancels an active execution on disposal without waiting for process exit', async () => {
+    const killProcessTreeFn = vi.fn(() => false); // avoid the 5s graceful wait
+    const h = await createE2eHarness({ killProcessTreeFn });
+    try {
+      // A blocking spawn: close is never fired so the process stays "running".
+      const { fn: blockingSpawn } = makeE2eSpawnFn(0);
+      // Override to never close.
+      blockingSpawn.mockImplementation(() => {
+        const mock: any = {
+          pid: 9998,
+          killed: false,
+          kill: () => true,
+          stdout: { on: () => mock },
+          stderr: { on: () => mock },
+          on: () => mock,
+          emit: () => mock,
+        };
+        return mock;
+      });
+      const executionService = new TerminalExecutionService({
+        executableResolver: new DefaultExecutableResolver('posix'),
+        executablePolicy: new DefaultExecutablePolicy('posix'),
+        limits: DEFAULT_TERMINAL_EXECUTION_SERVICE_LIMITS,
+        logger: makeLogger(),
+        spawnFn: blockingSpawn,
+        killProcessTreeFn,
+        trustedAuthorizationVerifier: h.verifier,
+      });
+      // Rebuild the orchestrator against this blocking execution service.
+      const blockingOrchestrator = new TerminalApprovalOrchestrator({
+        trustedApprovalService: (h as any).service,
+        trustedDecisionProvider: h.gate.provider,
+        approvals: (h as any).approvalPort,
+        terminalExecutionService: executionService,
+        executableResolver: new DefaultExecutableResolver('posix'),
+        limits: DEFAULT_TERMINAL_EXECUTION_SERVICE_LIMITS,
+        now: defaultNow,
+        createApprovalId: () => 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        logger: makeLogger(),
+      });
+      // Expose repos for dispose.
+      const { foundation, db } = h;
+
+      settleApprove(h);
+      const command = makeCommand();
+      const promise = blockingOrchestrator.executeTerminalCommand(command);
+
+      // Allow the execution to reach the running state (spawn invoked).
+      await new Promise(resolve => setTimeout(resolve, 20));
+
+      expect(blockingSpawn).toHaveBeenCalledTimes(1);
+
+      await blockingOrchestrator.dispose();
+      await executionService.dispose();
+      await foundation.close();
+
+      const result = await promise;
+      expect(result.state).toBe('cancelled');
+      expect(result.cancelled).toBe(true);
+    } finally {
+      await h.dispose();
     }
   });
 });

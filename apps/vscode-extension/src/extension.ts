@@ -1559,18 +1559,26 @@ class NexiPiSidebarProvider implements vscode.WebviewViewProvider {
         }
         case 'terminalDecision': {
           const payload = msg.payload as
-            { commandId?: string; decision?: string; status?: string; reason?: string } | undefined;
+            | { commandId?: string; decision?: string; status?: string; reason?: string }
+            | undefined;
           this._logger.info('Terminal decision received from webview', { payload });
-          // Trusted decisions are established by the orchestrator's provider.
-          // Acknowledge the UI state so the webview can reflect it without
-          // opening an alternate execution path.
+          // Trusted decisions are established exclusively by the orchestrator's
+          // trusted decision provider. A webview-originated terminalDecision is
+          // acknowledged only; it must not forge an authoritative terminal
+          // outcome (approved, completed, failed, cancelled, or rejected). The
+          // status echoed back is a UI acknowledgment ('pending'), not an
+          // extension-confirmed result. Only extension-originated results
+          // (delivered via notifyTerminalDecision) establish authoritative UI
+          // status. Stale or unknown command IDs are ignored below by the
+          // webview; the extension does not mutate execution state here.
           if (payload?.commandId) {
             void this._view?.webview.postMessage({
               type: 'terminalDecision',
               payload: {
                 commandId: payload.commandId,
-                decision: (payload.decision as 'approve' | 'reject' | 'cancel' | 'dismiss') ?? null,
-                status: payload.status ?? 'rejected',
+                decision:
+                  (payload.decision as 'approve' | 'reject' | 'cancel' | 'dismiss') ?? null,
+                status: 'pending',
                 reason: payload.reason,
               },
             });
