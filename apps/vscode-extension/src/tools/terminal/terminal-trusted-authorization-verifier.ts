@@ -29,10 +29,7 @@ import type {
   TerminalAuthorizationCapability,
   TrustedAuthorizationVerifier,
 } from '@nexipi/models/tools';
-import type {
-  ApprovalRepositoryPort,
-  TrustedApprovalService,
-} from '@nexipi/workspace';
+import type { ApprovalRepositoryPort, TrustedApprovalService } from '@nexipi/workspace';
 import type { Logger } from '@nexipi/core';
 import { createNoopLogger } from '@nexipi/core';
 
@@ -86,7 +83,9 @@ export class TerminalTrustedAuthorizationVerifier implements TrustedAuthorizatio
       capability === null ||
       capability.kind !== 'terminal-authorization-capability'
     ) {
-      this.logger.debug('Authorization verification failed: capability is not a terminal-authorization-capability');
+      this.logger.debug(
+        'Authorization verification failed: capability is not a terminal-authorization-capability'
+      );
       return false;
     }
 
@@ -104,11 +103,17 @@ export class TerminalTrustedAuthorizationVerifier implements TrustedAuthorizatio
     // match, not expired. This is the sole producer of trusted
     // authorization; a caller cannot forge a valid capability.
     const now = this.now();
-    const authorization = await this.service.createAuthorizationToApply(capability.capabilityId, now);
+    const authorization = await this.service.createAuthorizationToApply(
+      capability.capabilityId,
+      now
+    );
     if (authorization === null) {
-      this.logger.debug('Authorization verification failed: trusted boundary returned no authorization', {
-        capabilityId: capability.capabilityId,
-      });
+      this.logger.debug(
+        'Authorization verification failed: trusted boundary returned no authorization',
+        {
+          capabilityId: capability.capabilityId,
+        }
+      );
       return false;
     }
 
@@ -117,19 +122,25 @@ export class TerminalTrustedAuthorizationVerifier implements TrustedAuthorizatio
     // execution binding. Any change to executable, arguments, working
     // directory, workspace, or environment config produces a different hash.
     if (authorization.contentHash !== binding.contentHash) {
-      this.logger.debug('Authorization verification failed: authorization content hash does not match binding', {
-        capabilityId: capability.capabilityId,
-        authorizationContentHash: authorization.contentHash,
-        bindingContentHash: binding.contentHash,
-      });
+      this.logger.debug(
+        'Authorization verification failed: authorization content hash does not match binding',
+        {
+          capabilityId: capability.capabilityId,
+          authorizationContentHash: authorization.contentHash,
+          bindingContentHash: binding.contentHash,
+        }
+      );
       return false;
     }
     if (capability.boundContentHash !== binding.contentHash) {
-      this.logger.debug('Authorization verification failed: capability bound content hash does not match binding', {
-        capabilityId: capability.capabilityId,
-        capabilityBoundContentHash: capability.boundContentHash,
-        bindingContentHash: binding.contentHash,
-      });
+      this.logger.debug(
+        'Authorization verification failed: capability bound content hash does not match binding',
+        {
+          capabilityId: capability.capabilityId,
+          capabilityBoundContentHash: capability.boundContentHash,
+          bindingContentHash: binding.contentHash,
+        }
+      );
       return false;
     }
 
@@ -150,10 +161,13 @@ export class TerminalTrustedAuthorizationVerifier implements TrustedAuthorizatio
     // persisted, so a consumed capability cannot be replayed after restart.
     const consumeResult = await this.approvals.recordRevocation(capability.capabilityId);
     if (consumeResult.error !== null || consumeResult.approval === null) {
-      this.logger.debug('Authorization verification failed: durable single-use consumption failed', {
-        capabilityId: capability.capabilityId,
-        error: consumeResult.error?.message ?? 'unknown error',
-      });
+      this.logger.debug(
+        'Authorization verification failed: durable single-use consumption failed',
+        {
+          capabilityId: capability.capabilityId,
+          error: consumeResult.error?.message ?? 'unknown error',
+        }
+      );
       return false;
     }
 

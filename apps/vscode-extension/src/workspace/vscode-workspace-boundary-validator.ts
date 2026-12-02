@@ -1,7 +1,11 @@
 import * as vscode from 'vscode';
 import type { WorkspaceFolder } from '@nexipi/workspace';
 import type { FileSystemProvider } from '@nexipi/workspace';
-import { validateWorkspaceBoundary, validateSymlinkFreePath, normalizePath } from '@nexipi/workspace';
+import {
+  validateWorkspaceBoundary,
+  validateSymlinkFreePath,
+  normalizePath,
+} from '@nexipi/workspace';
 import type { WorkspaceBoundaryValidator } from '@nexipi/models/tools';
 
 export class VSCodeWorkspaceBoundaryValidator implements WorkspaceBoundaryValidator {

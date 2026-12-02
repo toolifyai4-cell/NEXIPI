@@ -128,10 +128,36 @@ async function createAuthHarness(): Promise<AuthHarness> {
   };
 }
 
-function makeBinding(executable = EXECUTABLE, args = ARGUMENTS, wd = WORKING_DIRECTORY, wsId = WORKSPACE_ID, envId?: string): { executable: string; arguments: string[]; workingDirectory: string; workspaceId: string; environmentConfigId?: string; contentHash: string } {
-  const contentHash = computeContentHash({ executable, arguments: args, workingDirectory: wd, workspaceId: wsId, environmentConfigId: envId });
+function makeBinding(
+  executable = EXECUTABLE,
+  args = ARGUMENTS,
+  wd = WORKING_DIRECTORY,
+  wsId = WORKSPACE_ID,
+  envId?: string
+): {
+  executable: string;
+  arguments: string[];
+  workingDirectory: string;
+  workspaceId: string;
+  environmentConfigId?: string;
+  contentHash: string;
+} {
+  const contentHash = computeContentHash({
+    executable,
+    arguments: args,
+    workingDirectory: wd,
+    workspaceId: wsId,
+    environmentConfigId: envId,
+  });
 
-  return { executable, arguments: args, workingDirectory: wd, workspaceId: wsId, environmentConfigId: envId, contentHash };
+  return {
+    executable,
+    arguments: args,
+    workingDirectory: wd,
+    workspaceId: wsId,
+    environmentConfigId: envId,
+    contentHash,
+  };
 }
 
 async function createProposalInRepo(
@@ -165,7 +191,9 @@ async function createProposalInRepo(
     originalContentHash: overrides.originalContentHash ?? PROPOSED_HASH,
     originalSize: overrides.originalSize ?? Buffer.byteLength('const x = 0;', 'utf8'),
     originalMtime: overrides.originalMtime ?? NOW,
-    operations: overrides.operations ?? [{ kind: 'replace-lines' as const, startLine: 1, endLine: 1, newContent: PROPOSED_CONTENT }],
+    operations: overrides.operations ?? [
+      { kind: 'replace-lines' as const, startLine: 1, endLine: 1, newContent: PROPOSED_CONTENT },
+    ],
     proposedContent: overrides.proposedContent ?? PROPOSED_CONTENT,
     proposedContentHash: overrides.proposedContentHash ?? PROPOSED_HASH,
     proposedSize: overrides.proposedSize ?? Buffer.byteLength(PROPOSED_CONTENT, 'utf8'),
@@ -179,7 +207,10 @@ async function createProposalInRepo(
   }
 }
 
-async function createApprovedCapability(harness: AuthHarness, binding: ReturnType<typeof makeBinding>): Promise<TerminalAuthorizationCapability> {
+async function createApprovedCapability(
+  harness: AuthHarness,
+  binding: ReturnType<typeof makeBinding>
+): Promise<TerminalAuthorizationCapability> {
   const approvalId = 'c5a5b6d2-7e5c-4a12-9e8b-3f2a1d0f9b8e';
 
   // Ensure proposal exists before creating approval (approval repo validates proposal existence)
@@ -227,7 +258,22 @@ async function createApprovedCapability(harness: AuthHarness, binding: ReturnTyp
   };
 }
 
-function makeCommand(executable = EXECUTABLE, args = ARGUMENTS, wd = WORKING_DIRECTORY, wsId = WORKSPACE_ID, envConfigId?: string): { kind: 'terminal-command'; commandId: string; executable: string; arguments: string[]; workingDirectory: string; workspaceId: string; environmentConfig?: { kind: string; id?: string } | undefined; proposedAt: number } {
+function makeCommand(
+  executable = EXECUTABLE,
+  args = ARGUMENTS,
+  wd = WORKING_DIRECTORY,
+  wsId = WORKSPACE_ID,
+  envConfigId?: string
+): {
+  kind: 'terminal-command';
+  commandId: string;
+  executable: string;
+  arguments: string[];
+  workingDirectory: string;
+  workspaceId: string;
+  environmentConfig?: { kind: string; id?: string } | undefined;
+  proposedAt: number;
+} {
   return {
     kind: 'terminal-command',
     commandId: 'cmd_test_1',
@@ -235,7 +281,9 @@ function makeCommand(executable = EXECUTABLE, args = ARGUMENTS, wd = WORKING_DIR
     arguments: args,
     workingDirectory: wd,
     workspaceId: wsId,
-    environmentConfig: envConfigId ? { kind: 'environment-config-reference', id: envConfigId } : undefined,
+    environmentConfig: envConfigId
+      ? { kind: 'environment-config-reference', id: envConfigId }
+      : undefined,
     proposedAt: NOW,
   };
 }

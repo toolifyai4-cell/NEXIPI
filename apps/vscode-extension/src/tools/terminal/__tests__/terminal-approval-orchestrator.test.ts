@@ -124,13 +124,15 @@ async function createProposalInRepo(
     originalMtime: NOW,
     operations: [{ kind: 'replace-lines' as const, startLine: 1, endLine: 1, newContent: '' }],
     proposedContent: '',
-    proposedContentHash: overrides.proposedContentHash ?? computeContentHash({
-      executable: EXECUTABLE,
-      arguments: ARGUMENTS,
-      workingDirectory: WORKING_DIRECTORY,
-      workspaceId: WORKSPACE_ID,
-      environmentConfigId: 'env_1',
-    }),
+    proposedContentHash:
+      overrides.proposedContentHash ??
+      computeContentHash({
+        executable: EXECUTABLE,
+        arguments: ARGUMENTS,
+        workingDirectory: WORKING_DIRECTORY,
+        workspaceId: WORKSPACE_ID,
+        environmentConfigId: 'env_1',
+      }),
     proposedSize: 0,
     status: overrides.status ?? 'approved',
     createdAt: NOW,
@@ -178,7 +180,10 @@ async function createOrchestratorHarness(
       limits: DEFAULT_TERMINAL_EXECUTION_SERVICE_LIMITS,
       logger: makeLogger(),
       trustedAuthorizationVerifier: {
-        async verify(_capability: TerminalAuthorizationCapability | undefined, _binding: TerminalAuthorizationBinding): Promise<boolean> {
+        async verify(
+          _capability: TerminalAuthorizationCapability | undefined,
+          _binding: TerminalAuthorizationBinding
+        ): Promise<boolean> {
           return true;
         },
       },
@@ -287,7 +292,9 @@ describe('TerminalApprovalOrchestrator — execution lifecycle', () => {
     abortController.abort();
 
     const command = makeCommand();
-    const result = await h.orchestrator.executeTerminalCommand(command, { abortSignal: abortController.signal });
+    const result = await h.orchestrator.executeTerminalCommand(command, {
+      abortSignal: abortController.signal,
+    });
 
     expect(result.state).toBe('cancelled');
   });
@@ -308,7 +315,10 @@ describe('TerminalApprovalOrchestrator — execution lifecycle', () => {
         limits: DEFAULT_TERMINAL_EXECUTION_SERVICE_LIMITS,
         logger: makeLogger(),
         trustedAuthorizationVerifier: {
-          async verify(_capability: TerminalAuthorizationCapability | undefined, _binding: TerminalAuthorizationBinding): Promise<boolean> {
+          async verify(
+            _capability: TerminalAuthorizationCapability | undefined,
+            _binding: TerminalAuthorizationBinding
+          ): Promise<boolean> {
             return true;
           },
         },
@@ -358,7 +368,9 @@ describe('TerminalApprovalOrchestrator — execution lifecycle', () => {
     } as TrustedUserDecision);
 
     const command = makeCommand();
-    const result = await h.orchestrator.executeTerminalCommand(command, { abortSignal: abortController.signal });
+    const result = await h.orchestrator.executeTerminalCommand(command, {
+      abortSignal: abortController.signal,
+    });
 
     expect(result.state).toBe('cancelled');
   });
@@ -374,7 +386,10 @@ describe('TerminalApprovalOrchestrator — execution lifecycle', () => {
         limits: DEFAULT_TERMINAL_EXECUTION_SERVICE_LIMITS,
         logger: makeLogger(),
         trustedAuthorizationVerifier: {
-          async verify(_capability: TerminalAuthorizationCapability | undefined, _binding: TerminalAuthorizationBinding): Promise<boolean> {
+          async verify(
+            _capability: TerminalAuthorizationCapability | undefined,
+            _binding: TerminalAuthorizationBinding
+          ): Promise<boolean> {
             return true;
           },
         },
@@ -388,7 +403,9 @@ describe('TerminalApprovalOrchestrator — execution lifecycle', () => {
     });
 
     const command = makeCommand();
-    const result = await orchestratorWithEarlyExpiry.executeTerminalCommand(command, { expiresAt: NOW - 20000000 });
+    const result = await orchestratorWithEarlyExpiry.executeTerminalCommand(command, {
+      expiresAt: NOW - 20000000,
+    });
 
     expect(result.state).toBe('rejected');
     expect(result.error?.code).toBe('TERMINAL_INVALID_REQUEST');
@@ -422,7 +439,10 @@ describe('TerminalApprovalOrchestrator — execution lifecycle', () => {
         limits: DEFAULT_TERMINAL_EXECUTION_SERVICE_LIMITS,
         logger: makeLogger(),
         trustedAuthorizationVerifier: {
-          async verify(_capability: TerminalAuthorizationCapability | undefined, _binding: TerminalAuthorizationBinding): Promise<boolean> {
+          async verify(
+            _capability: TerminalAuthorizationCapability | undefined,
+            _binding: TerminalAuthorizationBinding
+          ): Promise<boolean> {
             return true;
           },
         },
@@ -441,7 +461,7 @@ describe('TerminalApprovalOrchestrator — execution lifecycle', () => {
     expect(result.error?.code).toBe('TERMINAL_INVALID_REQUEST');
   });
 
-it('returns disposal outcome on orchestrator disposal', async () => {
+  it('returns disposal outcome on orchestrator disposal', async () => {
     await h.orchestrator.dispose();
 
     const command = makeCommand();
