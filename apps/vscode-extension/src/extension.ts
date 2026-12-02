@@ -1559,8 +1559,7 @@ class NexiPiSidebarProvider implements vscode.WebviewViewProvider {
         }
         case 'terminalDecision': {
           const payload = msg.payload as
-            | { commandId?: string; decision?: string; status?: string; reason?: string }
-            | undefined;
+            { commandId?: string; decision?: string; status?: string; reason?: string } | undefined;
           this._logger.info('Terminal decision received from webview', { payload });
           // Trusted decisions are established exclusively by the orchestrator's
           // trusted decision provider. A webview-originated terminalDecision is
@@ -1576,8 +1575,7 @@ class NexiPiSidebarProvider implements vscode.WebviewViewProvider {
               type: 'terminalDecision',
               payload: {
                 commandId: payload.commandId,
-                decision:
-                  (payload.decision as 'approve' | 'reject' | 'cancel' | 'dismiss') ?? null,
+                decision: (payload.decision as 'approve' | 'reject' | 'cancel' | 'dismiss') ?? null,
                 status: 'pending',
                 reason: payload.reason,
               },

@@ -276,6 +276,65 @@ describe('validateTerminalCommandSecurity — workspace boundary validator', () 
   });
 });
 
+describe('validateTerminalCommandSecurity — workspace boundary isolation', () => {
+  it("rejects another root's authorization context (multi-root isolation)", async () => {
+    const isolatingValidator: Parameters<typeof validateTerminalCommandSecurity>[2] = {
+      validate: async workingDirectory => {
+        if (!workingDirectory.startsWith('/workspace/')) {
+          throw new Error(`Path outside authorized root: ${workingDirectory}`);
+        }
+      },
+    };
+
+    // Accepts a path inside the expected root.
+    await validateTerminalCommandSecurity(
+      makeCommand({ workingDirectory: '/workspace/src', workspaceId: 'ws_1' }),
+      DEFAULT_TERMINAL_EXECUTION_LIMITS,
+      isolatingValidator
+    );
+
+    // Rejects a path under another root's context.
+    await expect(
+      validateTerminalCommandSecurity(
+        makeCommand({ workingDirectory: '/other-root/src', workspaceId: 'ws_2' }),
+        DEFAULT_TERMINAL_EXECUTION_LIMITS,
+        isolatingValidator
+      )
+    ).rejects.toThrow(/outside authorized root/);
+  });
+
+  it('rejects symlink/junction paths that resolve outside the workspace', async () => {
+    const { TerminalError, TerminalErrorCode } = await import('../errors.js');
+    const symlinkRejectingValidator: Parameters<typeof validateTerminalCommandSecurity>[2] = {
+      validate: async () => {
+        throw new TerminalError(
+          TerminalErrorCode.TOOL_SYMLINK_NOT_ALLOWED,
+          'Symlinks are not allowed'
+        );
+      },
+    };
+    await expect(
+      validateTerminalCommandSecurity(
+        makeCommand({ workingDirectory: '/workspace/src/link-to-outside' }),
+        DEFAULT_TERMINAL_EXECUTION_LIMITS,
+        symlinkRejectingValidator
+      )
+    ).rejects.toThrow(/Symlinks are not allowed/);
+  });
+
+  it('passes the exact working directory to the validator', async () => {
+    let receivedDirectory: string | undefined;
+    const validator: Parameters<typeof validateTerminalCommandSecurity>[2] = {
+      validate: async workingDirectory => {
+        receivedDirectory = workingDirectory;
+      },
+    };
+    const command = makeCommand({ workingDirectory: '/workspace/src/subdir' });
+    await validateTerminalCommandSecurity(command, DEFAULT_TERMINAL_EXECUTION_LIMITS, validator);
+    expect(receivedDirectory).toBe('/workspace/src/subdir');
+  });
+});
+
 describe('ValidatedTerminalCommand type guard', () => {
   it('recognizes a valid result', () => {
     const result: ValidatedTerminalCommand = {

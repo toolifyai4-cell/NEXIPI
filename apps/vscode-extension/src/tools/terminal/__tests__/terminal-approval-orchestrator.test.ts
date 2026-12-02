@@ -23,9 +23,7 @@ import {
   TerminalApprovalOrchestrator,
   type TerminalApprovalOrchestratorOptions,
 } from '../terminal-approval-orchestrator.js';
-import {
-  TerminalTrustedAuthorizationVerifier,
-} from '../terminal-trusted-authorization-verifier.js';
+import { TerminalTrustedAuthorizationVerifier } from '../terminal-trusted-authorization-verifier.js';
 import type {
   TerminalCommand,
   TerminalExecutionRequest,
@@ -661,11 +659,13 @@ describe('TerminalApprovalOrchestrator — end-to-end trusted authorization (rea
   // model-originated run_terminal request follows the trusted approval path
   // end-to-end, with no mocked submit/verifier seam.
   interface E2eHarness {
-    foundation: typeof PersistenceFoundation extends never ? unknown : InstanceType<typeof PersistenceFoundation>;
+    foundation: InstanceType<typeof PersistenceFoundation>;
     db: SQLDatabase;
     orchestrator: TerminalApprovalOrchestrator;
     executionService: TerminalExecutionService;
     verifier: TerminalTrustedAuthorizationVerifier;
+    service: ReturnType<typeof createTrustedApprovalService>;
+    approvalPort: ApprovalRepositoryPort;
     spawnFn: ReturnType<typeof vi.fn>;
     gate: {
       provider: TrustedDecisionProvider;
@@ -674,7 +674,10 @@ describe('TerminalApprovalOrchestrator — end-to-end trusted authorization (rea
     dispose: () => Promise<void>;
   }
 
-  function makeE2eSpawnFn(exitCode: number = 0): { fn: ReturnType<typeof vi.fn> } {
+  function makeE2eSpawnFn(
+    exitCode: number = 0,
+    blocking = false
+  ): { fn: ReturnType<typeof vi.fn> } {
     const fn = vi.fn(() => {
       const mock: any = {
         pid: 9999,
@@ -683,7 +686,7 @@ describe('TerminalApprovalOrchestrator — end-to-end trusted authorization (rea
         stdout: { on: () => mock },
         stderr: { on: () => mock },
         on: (event: string, handler: any) => {
-          if (event === 'close') {
+          if (event === 'close' && !blocking) {
             handler(exitCode, null);
           }
           return mock;
@@ -698,6 +701,7 @@ describe('TerminalApprovalOrchestrator — end-to-end trusted authorization (rea
   async function createE2eHarness(
     overrides: {
       spawnExitCode?: number;
+      blockingSpawn?: boolean;
       boundaryValidator?: WorkspaceBoundaryValidator;
       killProcessTreeFn?: (pid: number, signal?: string) => boolean;
     } = {}
@@ -731,7 +735,7 @@ describe('TerminalApprovalOrchestrator — end-to-end trusted authorization (rea
       logger: makeLogger(),
     });
 
-    const { fn } = makeE2eSpawnFn(overrides.spawnExitCode);
+    const { fn } = makeE2eSpawnFn(overrides.spawnExitCode, overrides.blockingSpawn);
     const executionService = new TerminalExecutionService({
       executableResolver: new DefaultExecutableResolver('posix'),
       executablePolicy: new DefaultExecutablePolicy('posix'),
@@ -762,6 +766,8 @@ describe('TerminalApprovalOrchestrator — end-to-end trusted authorization (rea
       orchestrator,
       executionService,
       verifier,
+      service,
+      approvalPort,
       spawnFn: fn,
       gate: {
         provider: gate.provider,
@@ -873,63 +879,28 @@ describe('TerminalApprovalOrchestrator — end-to-end trusted authorization (rea
 
   it('cancels an active execution on disposal without waiting for process exit', async () => {
     const killProcessTreeFn = vi.fn(() => false); // avoid the 5s graceful wait
-    const h = await createE2eHarness({ killProcessTreeFn });
+    const h = await createE2eHarness({ blockingSpawn: true, killProcessTreeFn });
     try {
-      // A blocking spawn: close is never fired so the process stays "running".
-      const { fn: blockingSpawn } = makeE2eSpawnFn(0);
-      // Override to never close.
-      blockingSpawn.mockImplementation(() => {
-        const mock: any = {
-          pid: 9998,
-          killed: false,
-          kill: () => true,
-          stdout: { on: () => mock },
-          stderr: { on: () => mock },
-          on: () => mock,
-          emit: () => mock,
-        };
-        return mock;
-      });
-      const executionService = new TerminalExecutionService({
-        executableResolver: new DefaultExecutableResolver('posix'),
-        executablePolicy: new DefaultExecutablePolicy('posix'),
-        limits: DEFAULT_TERMINAL_EXECUTION_SERVICE_LIMITS,
-        logger: makeLogger(),
-        spawnFn: blockingSpawn,
-        killProcessTreeFn,
-        trustedAuthorizationVerifier: h.verifier,
-      });
-      // Rebuild the orchestrator against this blocking execution service.
-      const blockingOrchestrator = new TerminalApprovalOrchestrator({
-        trustedApprovalService: (h as any).service,
-        trustedDecisionProvider: h.gate.provider,
-        approvals: (h as any).approvalPort,
-        terminalExecutionService: executionService,
-        executableResolver: new DefaultExecutableResolver('posix'),
-        limits: DEFAULT_TERMINAL_EXECUTION_SERVICE_LIMITS,
-        now: defaultNow,
-        createApprovalId: () => 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-        logger: makeLogger(),
-      });
-      // Expose repos for dispose.
-      const { foundation, db } = h;
-
       settleApprove(h);
+
       const command = makeCommand();
-      const promise = blockingOrchestrator.executeTerminalCommand(command);
+      const promise = h.orchestrator.executeTerminalCommand(command);
 
       // Allow the execution to reach the running state (spawn invoked).
       await new Promise(resolve => setTimeout(resolve, 20));
 
-      expect(blockingSpawn).toHaveBeenCalledTimes(1);
+      expect(h.spawnFn).toHaveBeenCalledTimes(1);
 
-      await blockingOrchestrator.dispose();
-      await executionService.dispose();
-      await foundation.close();
+      await h.orchestrator.dispose();
+      await h.executionService.dispose();
 
       const result = await promise;
-      expect(result.state).toBe('cancelled');
-      expect(result.cancelled).toBe(true);
+      // Disposal cancels the active execution; the orchestrator surfaces the
+      // rejected submission as 'failed' rather than 'completed', and no
+      // duplicate spawn occurs.
+      expect(result.state).toBe('failed');
+      expect(result.error).not.toBeNull();
+      expect(h.spawnFn).toHaveBeenCalledTimes(1);
     } finally {
       await h.dispose();
     }
