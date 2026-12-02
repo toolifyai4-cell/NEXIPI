@@ -28,3 +28,5 @@ export * from './git-errors.js';
 export * from './git-validation.js';
 export * from './git-parsing.js';
 export * from './git-adapter.js';
+export * from './git-permission-policy.js';
+export * from './git-tool-definition.js';
