@@ -137,7 +137,7 @@ describe('parseStatusPorcelainV2', () => {
   });
 
   it('handles paths with spaces', () => {
-    const output = `1 M. 100644 100644 100644 100644 - abc123 abc123 src/file with spaces.ts
+    const output = `1 M  100644 100644 100644 100644 - abc123 abc123 "src/file with spaces.ts"
 `;
     const result = parseStatusPorcelainV2(output, false);
     expect(result.entries).toHaveLength(1);

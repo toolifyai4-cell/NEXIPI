@@ -114,39 +114,59 @@ function unquoteGitPath(value: string): string {
  */
 function parseStatusV2Line(line: string): GitStatusEntry | null {
   if (!line.startsWith('1 ')) {
+    // Untracked files use the '? <path>' format with no metadata fields.
+    if (line.startsWith('? ')) {
+      const rawPath = line.slice(2);
+      const path = unquoteGitPath(rawPath);
+      return {
+        indexStatus: ' ',
+        worktreeStatus: '?',
+        path,
+        staged: false,
+        unstaged: false,
+        untracked: true,
+        renamed: false,
+        copied: false,
+        unmerged: false,
+      };
+    }
     return null;
   }
 
-  const rest = line.slice(2);
+  const rest = line.slice(2); // Skip '1 ' header
 
-  // The XY field is always 2 characters: index status + worktree status.
-  // Position 2 must be a space separating XY from the submodule status.
-  const xy = rest.slice(0, 2);
-  if (xy.length !== 2 || rest[2] !== ' ') {
+  // XY is exactly 2 characters: index status + worktree status.
+  if (rest.length < 3) {
     return null;
   }
+  const indexStatus = rest[0]!;
+  const worktreeStatus = rest[1]!;
 
-  // XY is rest[0..1], separator space is rest[2]. Start counting field
-  // separator spaces from position 3 (after "XY ").
-  const fieldSpaceIndices: number[] = [];
-  for (let i = 3; i < rest.length; i++) {
-    if (rest[i] === ' ') {
-      fieldSpaceIndices.push(i);
+  // After '1 XY ', the remaining fields are metadata followed by the path.
+  // The path is always the last field and may be C-style quoted (containing
+  // spaces). Scan backwards from the end, respecting quotes, to find the
+  // last unquoted space that separates metadata from the path.
+  const afterXY = rest.slice(3); // Skip 'XY '
+  const trimmed = afterXY.replace(/\r$/, '');
+  let lastSpace = -1;
+  let inQuotes = false;
+  for (let i = trimmed.length - 1; i >= 0; i -= 1) {
+    const ch = trimmed[i]!;
+    if (ch === '"') {
+      inQuotes = !inQuotes;
+    }
+    if (ch === ' ' && !inQuotes) {
+      lastSpace = i;
+      break;
     }
   }
 
-  // 7 fixed fields (sub, mH, mI, mW, mX, uH, uI) each followed by a space,
-  // then the path. The 7th field-space separates uI from the path.
-  if (fieldSpaceIndices.length < 7) {
+  if (lastSpace === -1) {
     return null;
   }
 
-  const pathStart = fieldSpaceIndices[6] + 1;
-  const rawPath = rest.slice(pathStart);
+  const rawPath = trimmed.slice(lastSpace + 1);
   const path = unquoteGitPath(rawPath);
-
-  const indexStatus = xy[0]!;
-  const worktreeStatus = xy[1]!;
 
   return {
     indexStatus,
@@ -154,7 +174,7 @@ function parseStatusV2Line(line: string): GitStatusEntry | null {
     path,
     staged: indexStatus !== ' ',
     unstaged: worktreeStatus !== ' ',
-    untracked: xy === '??',
+    untracked: indexStatus === '?' && worktreeStatus === '?',
     renamed: indexStatus === 'R' || worktreeStatus === 'R',
     copied: indexStatus === 'C' || worktreeStatus === 'C',
     unmerged: indexStatus === 'U' || worktreeStatus === 'U',
@@ -168,7 +188,9 @@ export function parseStatusPorcelainV2(output: string, stdoutTruncated: boolean)
   const entries: GitStatusEntry[] = [];
   const lines = output.split('\n');
 
-  for (const line of lines) {
+  for (const rawLine of lines) {
+    // Strip trailing carriage return (Windows \r\n line endings).
+    const line = rawLine.replace(/\r$/, '');
     if (line.length === 0) {
       continue;
     }
@@ -238,7 +260,8 @@ export function parseDiffNumstat(output: string, stdoutTruncated: boolean): GitD
   let totalDeleted = 0;
   const lines = output.split('\n');
 
-  for (const line of lines) {
+  for (const rawLine of lines) {
+    const line = rawLine.replace(/\r$/, '');
     if (line.length === 0) {
       continue;
     }
@@ -291,7 +314,8 @@ export function parseLogFormat(output: string, stdoutTruncated: boolean): GitLog
   const commits: GitCommitEntry[] = [];
   const lines = output.split('\n');
 
-  for (const line of lines) {
+  for (const rawLine of lines) {
+    const line = rawLine.replace(/\r$/, '');
     if (line.length === 0) {
       continue;
     }
@@ -332,7 +356,8 @@ export function parseRemoteVerbose(output: string, stdoutTruncated: boolean): Gi
   const seen = new Set<string>();
   const lines = output.split('\n');
 
-  for (const line of lines) {
+  for (const rawLine of lines) {
+    const line = rawLine.replace(/\r$/, '');
     if (line.length === 0) {
       continue;
     }
