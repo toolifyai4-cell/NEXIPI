@@ -247,6 +247,8 @@ export interface GitResult {
 export interface GitAdapterOptions {
   /** The Git executable to use. Configured, never model-supplied. Defaults to 'git'. */
   readonly gitExecutable?: string;
+  /** Independently trusted Git executable path. Resolved executable must match this path exactly. */
+  readonly trustedGitExecutable?: string;
   /** Workspace boundary validator for cwd containment checks. Required to ensure requests cannot bypass workspace containment. */
   readonly workspaceBoundaryValidator: WorkspaceBoundaryValidator;
   readonly limits?: Partial<GitExecutionLimits>;
@@ -277,19 +279,54 @@ export function isGitResult(value: unknown): value is GitResult {
 }
 
 /**
- * Redacts credentials (username:password or token) from a remote URL.
+ * Sensitive URL query parameter names (matched case-insensitively).
+ * These values are redacted to prevent credential leakage through URLs.
+ */
+const SENSITIVE_QUERY_PARAMS = new Set([
+  'token',
+  'access_token',
+  'password',
+  'passwd',
+  'secret',
+  'auth',
+  'apikey',
+  'api_key',
+  'client_secret',
+  'refresh_token',
+  'session',
+  'sessionid',
+  'session_id',
+  'credential',
+]);
+
+/**
+ * Redacts credentials (username:password or token) and sensitive query
+ * parameters from a remote URL.
  *
  * Examples:
  *   https://user:pass@github.com/owner/repo.git -> https://[REDACTED]@github.com/owner/repo.git
  *   https://token@github.com/owner/repo.git -> https://[REDACTED]@github.com/owner/repo.git
+ *   https://github.com/owner/repo.git?token=ghp_secret -> https://github.com/owner/repo.git?token=[REDACTED]
  *   git@github.com:owner/repo.git -> git@github.com:owner/repo.git (no credentials embedded)
  *   https://github.com/owner/repo.git -> https://github.com/owner/repo.git (no change)
  */
 export function redactRemoteUrl(url: string): string {
   // Match scheme://userinfo@host/... where userinfo may contain :password
-  const redacted = url.replace(
+  let redacted = url.replace(
     /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/[^@/]+@/,
     (match, scheme: string) => `${scheme}://[REDACTED]@`
   );
+
+  // Redact sensitive query parameter values (case-insensitive name match).
+  redacted = redacted.replace(
+    /([?&])([a-zA-Z_][a-zA-Z0-9_]*)=([^&#]*)/gi,
+    (match, prefix: string, paramName: string, value: string) => {
+      if (SENSITIVE_QUERY_PARAMS.has(paramName.toLowerCase())) {
+        return `${prefix}${paramName}=[REDACTED]`;
+      }
+      return match;
+    }
+  );
+
   return redacted;
 }

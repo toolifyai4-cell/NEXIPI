@@ -22,7 +22,7 @@ import { spawn } from 'node:child_process';
 import { spawnControlledProcess, buildSanitizedEnvironment } from './process-adapter.js';
 import type { SpawnFunction, ProcessExecutionResult } from './process-adapter.js';
 import { resolveExecutable } from './executable-resolution.js';
-import type { ExecutableResolutionResult } from './executable-policy.js';
+import type { ExecutableResolutionResult, ResolvedExecutable } from './executable-policy.js';
 import {
   DefaultExecutablePolicy,
   checkExecutablePermission,
@@ -46,6 +46,7 @@ import {
   isNotARepositoryError,
   parseGitOutput,
 } from './git-parsing.js';
+import { redactRemoteUrl } from './git-contracts.js';
 
 /**
  * Builds the Git argument array for a validated request. Arguments are
@@ -193,7 +194,7 @@ function buildGitResult(
     workspaceId,
     exitCode,
     stdout: processResult.stdout,
-    stderr: processResult.stderr,
+    stderr: redactRemoteUrl(processResult.stderr),
     stdoutTruncated: processResult.stdoutTruncated,
     stderrTruncated: processResult.stderrTruncated,
     outputSizeBytes: processResult.outputSizeBytes,
@@ -217,6 +218,7 @@ function buildGitResult(
  */
 export class GitAdapter {
   private readonly gitExecutable: string;
+  private readonly trustedGitExecutable: string | undefined;
   private readonly resolveExecutableFn: typeof resolveExecutable;
   private readonly workspaceBoundaryValidator: WorkspaceBoundaryValidator;
   private readonly limits: GitExecutionLimits;
@@ -226,6 +228,7 @@ export class GitAdapter {
 
   constructor(options: GitAdapterOptions) {
     this.gitExecutable = options.gitExecutable ?? 'git';
+    this.trustedGitExecutable = options.trustedGitExecutable;
     this.resolveExecutableFn = options.resolveExecutableFn ?? resolveExecutable;
     this.workspaceBoundaryValidator = options.workspaceBoundaryValidator;
     this.limits = {
@@ -255,6 +258,14 @@ export class GitAdapter {
    * @throws GitError with code GIT_UNAVAILABLE when resolution fails.
    */
   private async resolveGitExecutable(workingDirectory: string): Promise<string> {
+    // Fail closed when no independently trusted Git executable is configured.
+    if (!this.trustedGitExecutable) {
+      throw createGitError(
+        GitErrorCode.GIT_UNAVAILABLE,
+        'No trusted Git executable configured'
+      );
+    }
+
     let result: ExecutableResolutionResult | undefined;
     try {
       result = await this.resolveExecutableFn(this.gitExecutable, {
@@ -277,12 +288,25 @@ export class GitAdapter {
 
     const identity = result.executable;
 
-    // Apply executable policy to the resolved identity. Re-resolve through
-    // checkExecutablePermission to catch TOCTOU swaps where the executable
-    // at the resolved path changes between initial resolution and spawn.
-    // A Git-specific policy permits the resolved git binary; GitAdapter's
-    // B2 operation allowlist restricts commands to read-only inspection only.
-    const policy = new DefaultExecutablePolicy(this.platform, [identity]);
+    // Verify the resolved executable matches the independently trusted path.
+    // The policy is never seeded from the resolution result — that would be
+    // self-authorizing. Trust comes only from the constructor-supplied path.
+    if (identity.resolvedPath !== this.trustedGitExecutable) {
+      throw createGitError(
+        GitErrorCode.GIT_UNAVAILABLE,
+        `Resolved Git executable does not match trusted path: ${identity.resolvedPath}`
+      );
+    }
+
+    // TOCTOU protection: re-resolve immediately before spawn and verify the
+    // re-resolved path still matches the trusted identity. If PATH changed
+    // between the two resolutions, the executable is rejected.
+    const trustedIdentity: ResolvedExecutable = {
+      resolvedPath: this.trustedGitExecutable,
+      displayName: this.gitExecutable,
+      platform: this.platform,
+    };
+    const policy = new DefaultExecutablePolicy(this.platform, [trustedIdentity]);
     const resolver: ExecutableResolver = {
       resolve: (executable: string, cwd: string) =>
         this.resolveExecutableFn(executable, { platform: this.platform, cwd }),
@@ -297,7 +321,7 @@ export class GitAdapter {
     if (!check.permitted) {
       throw createGitError(
         GitErrorCode.GIT_UNAVAILABLE,
-        `Git executable is not permitted by executable policy: ${check.reason ?? 'unknown reason'}`
+        `Git executable failed policy check: ${check.reason ?? 'unknown reason'}`
       );
     }
 
@@ -377,6 +401,7 @@ export class GitAdapter {
     } catch (error) {
       // Spawn-level failures (e.g. ENOENT for missing Git executable).
       const spawnError = error as Error;
+      const redactedMessage = redactRemoteUrl(spawnError.message);
 
       if (isGitUnavailableError(spawnError)) {
         return {
@@ -387,7 +412,7 @@ export class GitAdapter {
           workspaceId: request.workspaceId,
           exitCode: null,
           stdout: '',
-          stderr: spawnError.message,
+          stderr: redactedMessage,
           stdoutTruncated: false,
           stderrTruncated: false,
           outputSizeBytes: 0,
@@ -412,7 +437,7 @@ export class GitAdapter {
         workspaceId: request.workspaceId,
         exitCode: null,
         stdout: '',
-        stderr: spawnError.message,
+        stderr: redactedMessage,
         stdoutTruncated: false,
         stderrTruncated: false,
         outputSizeBytes: 0,
@@ -423,7 +448,7 @@ export class GitAdapter {
         timedOut: false,
         error: {
           code: GitErrorCode.GIT_OPERATION_FAILED,
-          message: spawnError.message,
+          message: redactedMessage,
         },
         data: null,
       };
@@ -447,6 +472,25 @@ export class GitAdapter {
         GitErrorCode.GIT_INVALID_REQUEST,
         'executeBranch requires a branch operation',
         { operation: request.operation, requestId: request.requestId }
+      );
+    }
+
+    // Enforce workspace boundary containment before any Git spawn.
+    try {
+      await this.workspaceBoundaryValidator.validate(
+        request.workingDirectory,
+        request.workspaceId
+      );
+    } catch (error) {
+      if (isGitError(error)) {
+        return this.gitErrorResult(request, error.code, error.message);
+      }
+      return this.gitErrorResult(
+        request,
+        GitErrorCode.GIT_WORKSPACE_VIOLATION,
+        `Working directory is not authorized: ${
+          error instanceof Error ? error.message : String(error)
+        }`
       );
     }
 
