@@ -19,6 +19,7 @@
 
 import type { WorkspaceBoundaryValidator } from './command-validation.js';
 import type { SpawnFunction } from './process-adapter.js';
+import type { resolveExecutable } from './executable-resolution.js';
 import type { Logger } from '@nexipi/core';
 
 /**
@@ -251,6 +252,8 @@ export interface GitAdapterOptions {
   readonly limits?: Partial<GitExecutionLimits>;
   /** Injected spawn function for testability. Defaults to child_process.spawn. */
   readonly spawnFn?: SpawnFunction;
+  /** Injected executable resolution function for testability. Defaults to resolveExecutable. */
+  readonly resolveExecutableFn?: typeof resolveExecutable;
   readonly platform?: 'win32' | 'posix';
   readonly logger?: Logger;
 }

@@ -21,6 +21,8 @@
 import { spawn } from 'node:child_process';
 import { spawnControlledProcess, buildSanitizedEnvironment } from './process-adapter.js';
 import type { SpawnFunction, ProcessExecutionResult } from './process-adapter.js';
+import { resolveExecutable } from './executable-resolution.js';
+import type { ExecutableResolutionResult } from './executable-policy.js';
 import type { Logger } from '@nexipi/core';
 import {
   type GitAdapterOptions,
@@ -209,6 +211,7 @@ function buildGitResult(
  */
 export class GitAdapter {
   private readonly gitExecutable: string;
+  private readonly resolveExecutableFn: typeof resolveExecutable;
   private readonly workspaceBoundaryValidator:
     GitAdapterOptions['workspaceBoundaryValidator'] | undefined;
   private readonly limits: GitExecutionLimits;
@@ -218,6 +221,7 @@ export class GitAdapter {
 
   constructor(options: GitAdapterOptions = {}) {
     this.gitExecutable = options.gitExecutable ?? 'git';
+    this.resolveExecutableFn = options.resolveExecutableFn ?? resolveExecutable;
     this.workspaceBoundaryValidator = options.workspaceBoundaryValidator;
     this.limits = {
       maxOutputBytes: DEFAULT_GIT_EXECUTION_LIMITS.maxOutputBytes,
@@ -232,6 +236,44 @@ export class GitAdapter {
   }
 
   /**
+   * Resolves and validates the Git executable before spawning.
+   *
+   * Re-resolves on every call (no caching), using the existing
+   * `resolveExecutable` infrastructure which performs filesystem-based
+   * PATH/PATHEXT resolution. Bare names are searched through PATH; on
+   * Windows only `.exe`/`.com` are tried by default (`.cmd`/`.bat` are
+   * excluded to remain compatible with `shell: false`).
+   *
+   * @param workingDirectory - The working directory for resolving relative
+   *        executable paths.
+   * @returns The resolved absolute executable path.
+   * @throws GitError with code GIT_UNAVAILABLE when resolution fails.
+   */
+  private async resolveGitExecutable(workingDirectory: string): Promise<string> {
+    let result: ExecutableResolutionResult | undefined;
+    try {
+      result = await this.resolveExecutableFn(this.gitExecutable, {
+        platform: this.platform,
+        cwd: workingDirectory,
+      });
+    } catch (error) {
+      throw createGitError(
+        GitErrorCode.GIT_UNAVAILABLE,
+        `Git executable resolution failed: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+
+    if (result === undefined || result.kind === 'rejected' || !result.executable) {
+      throw createGitError(
+        GitErrorCode.GIT_UNAVAILABLE,
+        `Git executable is not available or could not be resolved: ${result?.reason ?? 'unknown reason'}`
+      );
+    }
+
+    return result.executable.resolvedPath;
+  }
+
+  /**
    * Executes a validated Git inspection request and returns a structured
    * GitResult. The request must have been validated by validateGitRequest;
    * this adapter does not re-validate (validation is a separate concern).
@@ -242,6 +284,19 @@ export class GitAdapter {
    */
   async execute(validatedRequest: ValidatedGitRequest, signal: AbortSignal): Promise<GitResult> {
     const request = validatedRequest.request;
+
+    // Resolve and validate the Git executable before spawning. Fail closed
+    // with GIT_UNAVAILABLE if the executable cannot be resolved.
+    let resolvedExecutable: string;
+    try {
+      resolvedExecutable = await this.resolveGitExecutable(request.workingDirectory);
+    } catch (error) {
+      return this.gitUnavailableResult(
+        request,
+        error instanceof Error ? error.message : String(error)
+      );
+    }
+
     const args = buildGitArgs(validatedRequest);
     const fullArgs = ['--no-pager', ...args];
     const env = buildGitEnvironment(this.platform);
@@ -254,7 +309,7 @@ export class GitAdapter {
 
     try {
       const { result } = await spawnControlledProcess(
-        this.gitExecutable,
+        resolvedExecutable,
         fullArgs,
         {
           cwd: request.workingDirectory,
@@ -344,6 +399,18 @@ export class GitAdapter {
       );
     }
 
+    // Resolve and validate the Git executable before spawning. Fail closed
+    // with GIT_UNAVAILABLE if the executable cannot be resolved.
+    let resolvedExecutable: string;
+    try {
+      resolvedExecutable = await this.resolveGitExecutable(request.workingDirectory);
+    } catch (error) {
+      return this.gitUnavailableResult(
+        request,
+        error instanceof Error ? error.message : String(error)
+      );
+    }
+
     const env = buildGitEnvironment(this.platform);
 
     // Call 1: current branch via symbolic-ref.
@@ -353,7 +420,7 @@ export class GitAdapter {
 
     try {
       const { result } = await spawnControlledProcess(
-        this.gitExecutable,
+        resolvedExecutable,
         ['--no-pager', 'symbolic-ref', '--quiet', '--short', 'HEAD'],
         {
           cwd: request.workingDirectory,
@@ -378,7 +445,7 @@ export class GitAdapter {
 
     try {
       const { result } = await spawnControlledProcess(
-        this.gitExecutable,
+        resolvedExecutable,
         ['--no-pager', 'branch', '--list', '--format=%(refname:short)'],
         {
           cwd: request.workingDirectory,
@@ -460,7 +527,7 @@ export class GitAdapter {
       timedOut: false,
       error: {
         code: GitErrorCode.GIT_UNAVAILABLE,
-        message: 'Git executable is not available or could not be spawned',
+        message,
       },
       data: null,
     };
