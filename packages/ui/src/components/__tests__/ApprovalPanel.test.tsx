@@ -205,7 +205,7 @@ describe('ApprovalPanel', () => {
       expect(onTerminalDecision).not.toHaveBeenCalled();
     });
 
-    it('does not call onTerminalDecision when dismissing a terminal command (no rejection claim)', () => {
+    it('does not call onTerminalDecision or onTerminalCommand when dismissing', () => {
       const onTerminalCommand = vi.fn();
       const onTerminalDecision = vi.fn();
       render(
@@ -220,11 +220,67 @@ describe('ApprovalPanel', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /Dismiss terminal command echo/i }));
 
-      // Dismissing a terminal command must not claim to reject execution.
-      // Rejection is handled exclusively through the trusted native approval
-      // dialog, not via a webview-originated terminalDecision.
       expect(onTerminalDecision).not.toHaveBeenCalled();
       expect(onTerminalCommand).not.toHaveBeenCalled();
+    });
+
+    it('hides the dismissed terminal command card from the visible list', () => {
+      const onTerminalCommand = vi.fn();
+      const onTerminalDecision = vi.fn();
+      render(
+        <ApprovalPanel
+          proposals={[]}
+          onApprovalAction={vi.fn()}
+          terminalCommands={[
+            makeTerminalCommand(),
+            makeTerminalCommand({ commandId: 'tc-2', executable: 'ls' }),
+          ]}
+          onTerminalCommand={onTerminalCommand}
+          onTerminalDecision={onTerminalDecision}
+        />
+      );
+
+      expect(screen.getByText('echo')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /Dismiss terminal command echo/i }));
+
+      // The dismissed card is hidden; the other pending card remains.
+      expect(screen.queryByText('echo')).not.toBeInTheDocument();
+      expect(screen.getByText('ls')).toBeInTheDocument();
+      expect(screen.getByText('Terminal command awaiting approval')).toBeInTheDocument();
+    });
+
+    it('does not resurrect a dismissed command when an extension-originated result arrives', () => {
+      const onTerminalCommand = vi.fn();
+      const onTerminalDecision = vi.fn();
+      const { rerender } = render(
+        <ApprovalPanel
+          proposals={[]}
+          onApprovalAction={vi.fn()}
+          terminalCommands={[makeTerminalCommand()]}
+          onTerminalCommand={onTerminalCommand}
+          onTerminalDecision={onTerminalDecision}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Dismiss terminal command echo/i }));
+
+      expect(screen.queryByText('echo')).not.toBeInTheDocument();
+
+      // Simulate the parent receiving an extension-originated authoritative
+      // result for the same command id (status changes to completed). The
+      // dismissed card should remain hidden.
+      rerender(
+        <ApprovalPanel
+          proposals={[]}
+          onApprovalAction={vi.fn()}
+          terminalCommands={[makeTerminalCommand({ commandId: 'tc-1', status: 'completed' })]}
+          onTerminalCommand={onTerminalCommand}
+          onTerminalDecision={onTerminalDecision}
+        />
+      );
+
+      expect(screen.queryByText('echo')).not.toBeInTheDocument();
     });
 
     it('shows terminal execution outcomes without action buttons for non-pending commands', () => {

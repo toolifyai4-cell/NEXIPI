@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type {
   ProposalCreatedPayload,
   ApprovalDecision,
@@ -111,7 +112,24 @@ export function ApprovalPanel({
 }: ApprovalPanelProps) {
   const pending = proposals.filter(p => p.status === 'pending' || p.status === undefined);
   const hasPending = pending.length > 0;
-  const pendingTerminal = terminalCommands.filter(c => c.status === 'pending');
+
+  // Local UI-only dismissal state. Dismissed command IDs are tracked solely to
+  // hide the card from the visible list. Dismissal does not send any message,
+  // does not call onTerminalCommand or onTerminalDecision, and does not modify
+  // the authoritative terminal status. Extension-originated results for a
+  // dismissed command still update the prop, but the card remains hidden while
+  // its id stays in the dismissed set.
+  const [dismissedTerminalCommandIds, setDismissedTerminalCommandIds] = useState<string[]>([]);
+
+  const visibleTerminalCommands = terminalCommands.filter(
+    c => !dismissedTerminalCommandIds.includes(c.commandId)
+  );
+
+  const handleDismissTerminalCommand = (commandId: string): void => {
+    setDismissedTerminalCommandIds(prev => [...prev, commandId]);
+  };
+
+  const pendingTerminal = visibleTerminalCommands.filter(c => c.status === 'pending');
   const hasPendingTerminal = pendingTerminal.length > 0;
 
   return (
@@ -245,7 +263,7 @@ export function ApprovalPanel({
             )}
           </article>
         ))}
-        {terminalCommands.map(command => {
+        {visibleTerminalCommands.map(command => {
           const isPending = command.status === 'pending';
           return (
             <article
@@ -329,7 +347,7 @@ export function ApprovalPanel({
                   <button
                     type="button"
                     className="nexipi-approval-btn nexipi-approval-btn--reject"
-                    onClick={() => {}}
+                    onClick={() => handleDismissTerminalCommand(command.commandId)}
                     aria-label={`Dismiss terminal command ${command.executable}`}
                   >
                     Dismiss
