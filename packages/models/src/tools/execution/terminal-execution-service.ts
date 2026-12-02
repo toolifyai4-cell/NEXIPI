@@ -342,6 +342,33 @@ export class TerminalExecutionService {
           return;
         }
 
+        // --- Final workspace boundary validation (after trusted authorization) ---
+        // Validate the exact canonical cwd that will be passed to the process
+        // adapter. This gate occurs after durable single-use consumption, ensuring
+        // the capability was consumed and the boundary is rechecked immediately
+        // before spawn. Fail closed: any boundary violation prevents spawn.
+        if (this.workspaceBoundaryValidator !== undefined) {
+          try {
+            await this.workspaceBoundaryValidator.validate(
+              validated.command.workingDirectory,
+              validated.command.workspaceId,
+            );
+          } catch (error) {
+            if (isTerminalError(error)) {
+              this.failEntry(entry, error.code, error.message);
+              return;
+            }
+            this.failEntry(
+              entry,
+              TerminalErrorCode.TERMINAL_INVALID_REQUEST,
+              `Working directory is not authorized: ${error instanceof Error
+                ? error.message
+                : String(error)}`
+            );
+            return;
+          }
+        }
+
         // --- Transition lifecycle: proposed -> validating -> awaiting-approval -> approved ---
         // Stage D auto-advances through approval states; Stage E will insert the
         // trusted user decision gate between awaiting-approval and approved.
