@@ -483,9 +483,8 @@ export function parseGitOutput(
         GitErrorCode.GIT_UNSUPPORTED_OPERATION,
         `Unsupported Git operation for parsing: ${operation}`,
         { operation }
-    );
+      );
   }
-  return false;
 }
 
 export { redactRemoteUrl } from './git-contracts.js';

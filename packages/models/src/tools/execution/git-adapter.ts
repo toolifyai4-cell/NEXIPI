@@ -261,6 +261,7 @@ export class GitAdapter {
           env,
           signal,
           maxOutputBytes: this.limits.maxOutputBytes,
+          maxExecutionMs: this.limits.maxExecutionMs,
           windowsHide: true,
         },
         this.spawnFn
@@ -359,6 +360,7 @@ export class GitAdapter {
           env,
           signal,
           maxOutputBytes: this.limits.maxOutputBytes,
+          maxExecutionMs: this.limits.maxExecutionMs,
           windowsHide: true,
         },
         this.spawnFn
@@ -383,6 +385,7 @@ export class GitAdapter {
           env,
           signal,
           maxOutputBytes: this.limits.maxOutputBytes,
+          maxExecutionMs: this.limits.maxExecutionMs,
           windowsHide: true,
         },
         this.spawnFn

@@ -29,6 +29,9 @@ export interface ProcessSpawnOptions {
   readonly signal: AbortSignal;
   /** Maximum bytes to capture per stream (stdout and stderr independently). */
   readonly maxOutputBytes: number;
+  /** Maximum execution time in milliseconds. Optional; when set, the process
+   *  is terminated and timedOut is reported if it exceeds this bound. */
+  readonly maxExecutionMs?: number;
   /** Whether to hide the console window on Windows. Default true. */
   readonly windowsHide?: boolean;
 }
@@ -302,7 +305,7 @@ export async function spawnControlledProcess(
   options: ProcessSpawnOptions,
   spawnFn: SpawnFunction = spawn
 ): Promise<SpawnResult> {
-  const { cwd, env, signal, maxOutputBytes, windowsHide = true } = options;
+  const { cwd, env, signal, maxOutputBytes, maxExecutionMs, windowsHide = true } = options;
 
   const startedAt = Date.now();
   const stdoutChunks: Buffer[] = [];
@@ -312,7 +315,7 @@ export async function spawnControlledProcess(
   let stdoutTruncated = false;
   let stderrTruncated = false;
   let killed = false;
-  const timedOut = false;
+  let timedOut = false;
   let completedAt: number | null = null;
   let exitCode: number | null = null;
   let exitSignal: string | null = null;
@@ -365,6 +368,17 @@ export async function spawnControlledProcess(
     },
     waitForExit: () => exitPromise,
   };
+
+  // Timeout enforcement: if the process does not exit within maxExecutionMs,
+  // mark it as timed out and terminate it via the same handle used for
+  // cancellation. The timer is cleared in cleanup() when the process exits
+  // normally, is cancelled, or fails.
+  if (maxExecutionMs !== undefined && maxExecutionMs > 0) {
+    timeoutTimer = setTimeout(() => {
+      timedOut = true;
+      handle.kill('SIGTERM');
+    }, maxExecutionMs);
+  }
 
   const resultPromise = new Promise<ProcessExecutionResult>((resolve, reject) => {
     const cleanup = (): void => {

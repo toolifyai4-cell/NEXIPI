@@ -275,6 +275,180 @@ describe('spawnControlledProcess — cancellation via AbortSignal', () => {
   });
 });
 
+describe('spawnControlledProcess — timeout enforcement', () => {
+  // Mock child process that defers the close event so the timeout can fire first.
+  function createDeferredCloseMock(overrides: {
+    exitCode?: number | null;
+    exitSignal?: string | null;
+  }): {
+    mock: any;
+    fireClose: (code?: number | null, signal?: string | null) => void;
+  } {
+    let closeHandler: ((code: number | null, sig: string | null) => void) | null = null;
+    let fired = false;
+
+    const defaultExitCode = overrides.exitCode !== undefined ? overrides.exitCode : 0;
+    const defaultExitSignal = overrides.exitSignal !== undefined ? overrides.exitSignal : null;
+
+    const mock: any = {
+      pid: 12345,
+      killed: false,
+      kill(signal?: string): boolean {
+        mock.killed = true;
+        // Defer close so handle.kill() sets the local killed flag before the
+        // close handler resolves the result (mirrors real Node.js behavior).
+        setTimeout(() => {
+          if (!fired && closeHandler) {
+            fired = true;
+            closeHandler(defaultExitCode, defaultExitSignal);
+          }
+        }, 0);
+        return true;
+      },
+      stdout: {
+        on(): void {},
+      },
+      stderr: {
+        on(): void {},
+      },
+      on: vi.fn((event: string, handler: (...args: any[]) => void) => {
+        if (event === 'close') {
+          closeHandler = handler;
+        }
+      }),
+      emit() {},
+    };
+
+    const fireClose = (code?: number | null, signal?: string | null) => {
+      if (!fired && closeHandler) {
+        fired = true;
+        closeHandler(code !== undefined ? code : defaultExitCode, signal !== undefined ? signal : defaultExitSignal);
+      }
+    };
+
+    return { mock, fireClose };
+  }
+
+  it('completes before timeout with timedOut false', async () => {
+    const { mock, fireClose } = createDeferredCloseMock({ exitCode: 0 });
+    const spawnFn = vi.fn(() => mock) as unknown as Parameters<typeof spawnControlledProcess>[3];
+
+    const promise = spawnControlledProcess(
+      '/bin/sleep',
+      ['100'],
+      makeSpawnOptions({ maxExecutionMs: 10000 }),
+      spawnFn
+    );
+
+    fireClose(0, null);
+
+    const { result } = await promise;
+    expect(result.timedOut).toBe(false);
+    expect(result.killed).toBe(false);
+    expect(result.exitCode).toBe(0);
+  });
+
+  it('terminates process and reports timedOut true when timeout elapses', async () => {
+    const { mock } = createDeferredCloseMock({ exitCode: 0 });
+    const spawnFn = vi.fn(() => mock) as unknown as Parameters<typeof spawnControlledProcess>[3];
+
+    const promise = spawnControlledProcess(
+      '/bin/sleep',
+      ['100'],
+      makeSpawnOptions({ maxExecutionMs: 20 }),
+      spawnFn
+    );
+
+    const { result } = await promise;
+    expect(result.timedOut).toBe(true);
+    expect(result.killed).toBe(true);
+    expect(mock.killed).toBe(true);
+  });
+
+  it('timeout result carries bounded output and structured exit info', async () => {
+    const { mock } = createDeferredCloseMock({ exitCode: null, exitSignal: 'SIGTERM' });
+    const spawnFn = vi.fn(() => mock) as unknown as Parameters<typeof spawnControlledProcess>[3];
+
+    const promise = spawnControlledProcess(
+      '/bin/sleep',
+      ['100'],
+      makeSpawnOptions({ maxExecutionMs: 20, maxOutputBytes: 1024 }),
+      spawnFn
+    );
+
+    const { result } = await promise;
+    expect(result.timedOut).toBe(true);
+    expect(result.exitCode).toBeNull();
+    expect(result.exitSignal).toBe('SIGTERM');
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toBe('');
+    expect(result.stdoutTruncated).toBe(false);
+    expect(result.stderrTruncated).toBe(false);
+    expect(result.outputSizeBytes).toBe(0);
+  });
+
+  it('AbortSignal cancellation remains distinct from timeout', async () => {
+    const controller = new AbortController();
+    const { mock } = createDeferredCloseMock({ exitCode: 0 });
+    const spawnFn = vi.fn(() => mock) as unknown as Parameters<typeof spawnControlledProcess>[3];
+
+    const promise = spawnControlledProcess(
+      '/bin/sleep',
+      ['100'],
+      makeSpawnOptions({ signal: controller.signal, maxExecutionMs: 10000 }),
+      spawnFn
+    );
+
+    controller.abort();
+
+    const { result } = await promise;
+    expect(result.killed).toBe(true);
+    expect(result.timedOut).toBe(false);
+  });
+
+  it('normal exit racing with timeout settles exactly once', async () => {
+    const { mock, fireClose } = createDeferredCloseMock({ exitCode: 0 });
+    const spawnFn = vi.fn(() => mock) as unknown as Parameters<typeof spawnControlledProcess>[3];
+
+    const promise = spawnControlledProcess(
+      '/bin/sleep',
+      ['100'],
+      makeSpawnOptions({ maxExecutionMs: 100 }),
+      spawnFn
+    );
+
+    await new Promise(resolve => setTimeout(resolve, 10));
+    fireClose(0, null);
+
+    const { result } = await promise;
+    expect(result.timedOut).toBe(false);
+    expect(result.exitCode).toBe(0);
+
+    await new Promise(resolve => setTimeout(resolve, 120));
+    expect(result.timedOut).toBe(false);
+  });
+
+  it('timeout cleanup clears the pending timer with no late side effects', async () => {
+    const { mock } = createDeferredCloseMock({ exitCode: 0 });
+    const spawnFn = vi.fn(() => mock) as unknown as Parameters<typeof spawnControlledProcess>[3];
+
+    const promise = spawnControlledProcess(
+      '/bin/sleep',
+      ['100'],
+      makeSpawnOptions({ maxExecutionMs: 20 }),
+      spawnFn
+    );
+
+    const { result } = await promise;
+    expect(result.timedOut).toBe(true);
+    expect(mock.killed).toBe(true);
+
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(result.timedOut).toBe(true);
+    expect(mock.killed).toBe(true);
+  });
+});
+
 describe('buildSanitizedEnvironment', () => {
   it('includes caller-supplied non-sensitive variables', () => {
     const env = buildSanitizedEnvironment({ FOO: 'bar', PATH: '/custom' }, 'posix');
