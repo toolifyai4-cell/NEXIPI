@@ -385,7 +385,7 @@ export function parseRemoteVerbose(output: string, stdoutTruncated: boolean): Gi
     if (existing === undefined) {
       remotes.push({
         name,
-        url,
+        url: urlRedacted,
         urlRedacted,
         fetch: direction === 'fetch',
         push: direction === 'push',

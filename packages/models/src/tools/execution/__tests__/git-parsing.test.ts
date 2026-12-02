@@ -331,8 +331,35 @@ origin\thttps://user:pass@github.com/owner/repo.git (push)
 `;
     const result = parseRemoteVerbose(output, false);
     const origin = result.remotes[0];
+    // Both url and urlRedacted must never expose embedded credentials.
+    expect(origin.url).toBe('https://[REDACTED]@github.com/owner/repo.git');
     expect(origin.urlRedacted).toBe('https://[REDACTED]@github.com/owner/repo.git');
-    expect(origin.url).toBe('https://user:pass@github.com/owner/repo.git');
+    expect(origin.url).not.toContain('user:pass');
+  });
+
+  it('redacts token credentials in remote url field', () => {
+    const output = `origin\thttps://ghp_token1234567890abcdef@github.com/owner/repo.git (fetch)
+`;
+    const result = parseRemoteVerbose(output, false);
+    const origin = result.remotes[0];
+    expect(origin.url).toBe('https://[REDACTED]@github.com/owner/repo.git');
+    expect(origin.urlRedacted).toBe('https://[REDACTED]@github.com/owner/repo.git');
+    expect(origin.url).not.toContain('ghp_token');
+    expect(origin.url).not.toContain('token1234567890abcdef');
+  });
+
+  it('does not expose credentials in url after fetch/push merge', () => {
+    const output = `origin\thttps://user:pass@github.com/owner/repo.git (fetch)
+origin\thttps://user:pass@github.com/owner/repo.git (push)
+`;
+    const result = parseRemoteVerbose(output, false);
+    expect(result.remotes).toHaveLength(1);
+    const origin = result.remotes[0];
+    expect(origin.fetch).toBe(true);
+    expect(origin.push).toBe(true);
+    expect(origin.url).toBe('https://[REDACTED]@github.com/owner/repo.git');
+    expect(origin.urlRedacted).toBe('https://[REDACTED]@github.com/owner/repo.git');
+    expect(origin.url).not.toContain('user:pass');
   });
 
   it('parses empty output', () => {

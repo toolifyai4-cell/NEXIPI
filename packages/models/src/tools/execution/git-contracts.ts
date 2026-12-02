@@ -247,8 +247,8 @@ export interface GitResult {
 export interface GitAdapterOptions {
   /** The Git executable to use. Configured, never model-supplied. Defaults to 'git'. */
   readonly gitExecutable?: string;
-  /** Optional workspace boundary validator for cwd containment checks. */
-  readonly workspaceBoundaryValidator?: WorkspaceBoundaryValidator;
+  /** Workspace boundary validator for cwd containment checks. Required to ensure requests cannot bypass workspace containment. */
+  readonly workspaceBoundaryValidator: WorkspaceBoundaryValidator;
   readonly limits?: Partial<GitExecutionLimits>;
   /** Injected spawn function for testability. Defaults to child_process.spawn. */
   readonly spawnFn?: SpawnFunction;

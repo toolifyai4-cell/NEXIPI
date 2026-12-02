@@ -23,7 +23,13 @@ import { spawnControlledProcess, buildSanitizedEnvironment } from './process-ada
 import type { SpawnFunction, ProcessExecutionResult } from './process-adapter.js';
 import { resolveExecutable } from './executable-resolution.js';
 import type { ExecutableResolutionResult } from './executable-policy.js';
+import {
+  DefaultExecutablePolicy,
+  checkExecutablePermission,
+  type ExecutableResolver,
+} from './executable-policy.js';
 import type { Logger } from '@nexipi/core';
+import type { WorkspaceBoundaryValidator } from './command-validation.js';
 import {
   type GitAdapterOptions,
   type GitExecutionLimits,
@@ -33,7 +39,7 @@ import {
   type GitData,
   DEFAULT_GIT_EXECUTION_LIMITS,
 } from './git-contracts.js';
-import { GitErrorCode, createGitError } from './git-errors.js';
+import { GitErrorCode, createGitError, isGitError } from './git-errors.js';
 import {
   buildBranchData,
   isGitUnavailableError,
@@ -212,14 +218,13 @@ function buildGitResult(
 export class GitAdapter {
   private readonly gitExecutable: string;
   private readonly resolveExecutableFn: typeof resolveExecutable;
-  private readonly workspaceBoundaryValidator:
-    GitAdapterOptions['workspaceBoundaryValidator'] | undefined;
+  private readonly workspaceBoundaryValidator: WorkspaceBoundaryValidator;
   private readonly limits: GitExecutionLimits;
   private readonly spawnFn: SpawnFunction;
   private readonly platform: 'win32' | 'posix';
   private readonly logger: Logger;
 
-  constructor(options: GitAdapterOptions = {}) {
+  constructor(options: GitAdapterOptions) {
     this.gitExecutable = options.gitExecutable ?? 'git';
     this.resolveExecutableFn = options.resolveExecutableFn ?? resolveExecutable;
     this.workspaceBoundaryValidator = options.workspaceBoundaryValidator;
@@ -270,7 +275,33 @@ export class GitAdapter {
       );
     }
 
-    return result.executable.resolvedPath;
+    const identity = result.executable;
+
+    // Apply executable policy to the resolved identity. Re-resolve through
+    // checkExecutablePermission to catch TOCTOU swaps where the executable
+    // at the resolved path changes between initial resolution and spawn.
+    // A Git-specific policy permits the resolved git binary; GitAdapter's
+    // B2 operation allowlist restricts commands to read-only inspection only.
+    const policy = new DefaultExecutablePolicy(this.platform, [identity]);
+    const resolver: ExecutableResolver = {
+      resolve: (executable: string, cwd: string) =>
+        this.resolveExecutableFn(executable, { platform: this.platform, cwd }),
+    };
+    const check = await checkExecutablePermission(
+      resolver,
+      policy,
+      this.gitExecutable,
+      workingDirectory
+    );
+
+    if (!check.permitted) {
+      throw createGitError(
+        GitErrorCode.GIT_UNAVAILABLE,
+        `Git executable is not permitted by executable policy: ${check.reason ?? 'unknown reason'}`
+      );
+    }
+
+    return identity.resolvedPath;
   }
 
   /**
@@ -284,6 +315,26 @@ export class GitAdapter {
    */
   async execute(validatedRequest: ValidatedGitRequest, signal: AbortSignal): Promise<GitResult> {
     const request = validatedRequest.request;
+
+    // Enforce workspace boundary containment as defense-in-depth. The
+    // validator is required at construction so it cannot be omitted.
+    try {
+      await this.workspaceBoundaryValidator.validate(
+        request.workingDirectory,
+        request.workspaceId
+      );
+    } catch (error) {
+      if (isGitError(error)) {
+        return this.gitErrorResult(request, error.code, error.message);
+      }
+      return this.gitErrorResult(
+        request,
+        GitErrorCode.GIT_WORKSPACE_VIOLATION,
+        `Working directory is not authorized: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
 
     // Resolve and validate the Git executable before spawning. Fail closed
     // with GIT_UNAVAILABLE if the executable cannot be resolved.
@@ -527,6 +578,36 @@ export class GitAdapter {
       timedOut: false,
       error: {
         code: GitErrorCode.GIT_UNAVAILABLE,
+        message,
+      },
+      data: null,
+    };
+  }
+
+  private gitErrorResult(
+    request: GitRequest,
+    code: GitErrorCode,
+    message: string
+  ): GitResult {
+    return {
+      kind: 'git-result',
+      requestId: request.requestId,
+      operation: request.operation,
+      workingDirectory: request.workingDirectory,
+      workspaceId: request.workspaceId,
+      exitCode: null,
+      stdout: '',
+      stderr: message,
+      stdoutTruncated: false,
+      stderrTruncated: false,
+      outputSizeBytes: 0,
+      startedAt: null,
+      completedAt: null,
+      executionMs: null,
+      cancelled: false,
+      timedOut: false,
+      error: {
+        code,
         message,
       },
       data: null,
