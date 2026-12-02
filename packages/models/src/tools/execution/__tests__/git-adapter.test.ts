@@ -111,7 +111,7 @@ describe('GitAdapter', () => {
   describe('argument construction', () => {
     it('passes shell: false and separates executable from arguments', async () => {
       const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '/workspace/repo\n', ''));
-      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
 
       const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
       await adapter.execute(request, new AbortController().signal);
@@ -126,7 +126,7 @@ describe('GitAdapter', () => {
 
     it('uses --no-pager for all operations', async () => {
       const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
-      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
 
       for (const operation of ['root', 'status', 'branch', 'diff', 'log', 'remote'] as const) {
         const request = await validateGitRequest(
@@ -147,7 +147,7 @@ describe('GitAdapter', () => {
 
     it('passes the correct working directory', async () => {
       const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
-      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
 
       const request = await validateGitRequest(
         createValidatedRequest({ workingDirectory: '/custom/repo/path' })
@@ -160,7 +160,7 @@ describe('GitAdapter', () => {
 
     it('passes workspace identity through to the result', async () => {
       const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
-      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
 
       const request = await validateGitRequest(
         createValidatedRequest({ workspaceId: 'ws_custom_123' })
@@ -172,7 +172,7 @@ describe('GitAdapter', () => {
 
     it('does not trust model-supplied executable paths; uses configured executable', async () => {
       const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
-      const adapter = new GitAdapter({ gitExecutable: '/usr/bin/git', spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ gitExecutable: '/usr/bin/git', spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
 
       const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
       await adapter.execute(request, new AbortController().signal);
@@ -185,7 +185,7 @@ describe('GitAdapter', () => {
   describe('environment controls', () => {
     it('disables pager via --no-pager and GIT_PAGER=cat', async () => {
       const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
-      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
 
       const request = await validateGitRequest(createValidatedRequest({ operation: 'status' }));
       await adapter.execute(request, new AbortController().signal);
@@ -199,7 +199,7 @@ describe('GitAdapter', () => {
 
     it('does not include GIT_EXTERNAL_DIFF in the environment', async () => {
       const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
-      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
 
       const request = await validateGitRequest(createValidatedRequest({ operation: 'diff' }));
       await adapter.execute(request, new AbortController().signal);
@@ -213,7 +213,7 @@ describe('GitAdapter', () => {
   describe('cancellation and timeout', () => {
     it('passes AbortSignal to the spawn adapter', async () => {
       const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
-      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
 
       const controller = new AbortController();
       const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
@@ -229,7 +229,7 @@ describe('GitAdapter', () => {
       const killSpy = vi.fn(child.kill);
       child.kill = killSpy;
       const mockSpawnFn = vi.fn(() => child);
-      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
 
       const controller = new AbortController();
       const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
@@ -248,7 +248,7 @@ describe('GitAdapter', () => {
       const mockSpawnFn = vi.fn(() => {
         throw new Error('spawn git ENOENT');
       });
-      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
 
       const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
       const result = await adapter.execute(request, new AbortController().signal);
@@ -263,7 +263,7 @@ describe('GitAdapter', () => {
       const mockSpawnFn = vi.fn(() =>
         createMockChildProcess(128, '', "fatal: not a git repository: '/workspace/not-a-repo'")
       );
-      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
 
       const request = await validateGitRequest(createValidatedRequest({ operation: 'status' }));
       const result = await adapter.execute(request, new AbortController().signal);
@@ -275,7 +275,7 @@ describe('GitAdapter', () => {
 
     it('returns structured result with exit code for successful operations', async () => {
       const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '/workspace/repo\n', ''));
-      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
 
       const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
       const result = await adapter.execute(request, new AbortController().signal);
@@ -292,7 +292,7 @@ describe('GitAdapter', () => {
       // validateGitRequest already rejects unsupported operations, but test
       // that the adapter's buildGitArgs path is defensive.
       const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
-      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
 
       // Construct a request with an invalid operation directly (bypassing validation)
       const invalidRequest = {
@@ -336,6 +336,7 @@ describe('GitAdapter', () => {
       const adapter = new GitAdapter({
         spawnFn: mockSpawnFn,
 resolveExecutableFn: mockResolveFn,
+      trustedGitExecutable: '/usr/bin/git',
       platform: 'posix',
       workspaceBoundaryValidator: mockBoundaryValidator,
     });
@@ -361,6 +362,7 @@ resolveExecutableFn: mockResolveFn,
       const adapter = new GitAdapter({
         spawnFn: mockSpawnFn,
 resolveExecutableFn: mockResolveFn,
+      trustedGitExecutable: '/usr/bin/git',
       platform: 'posix',
       workspaceBoundaryValidator: mockBoundaryValidator,
     });
@@ -382,6 +384,7 @@ resolveExecutableFn: mockResolveFn,
         gitExecutable: '/custom/git',
         spawnFn: mockSpawnFn,
 resolveExecutableFn: mockResolveFn,
+      trustedGitExecutable: '/custom/git',
       platform: 'posix',
       workspaceBoundaryValidator: mockBoundaryValidator,
     });
@@ -407,6 +410,7 @@ resolveExecutableFn: mockResolveFn,
         gitExecutable: '/tmp/evil-git',
         spawnFn: mockSpawnFn,
 resolveExecutableFn: mockResolveFn,
+      trustedGitExecutable: '/usr/bin/git',
       platform: 'posix',
       workspaceBoundaryValidator: mockBoundaryValidator,
     });
@@ -427,6 +431,7 @@ resolveExecutableFn: mockResolveFn,
       const adapter = new GitAdapter({
         spawnFn: mockSpawnFn,
 resolveExecutableFn: mockResolveFn,
+      trustedGitExecutable: '/usr/bin/git',
       platform: 'posix',
       workspaceBoundaryValidator: mockBoundaryValidator,
     });
@@ -448,6 +453,7 @@ resolveExecutableFn: mockResolveFn,
       const adapter = new GitAdapter({
         spawnFn: mockSpawnFn,
 resolveExecutableFn: mockResolveFn,
+      trustedGitExecutable: '/usr/bin/git',
       platform: 'posix',
       workspaceBoundaryValidator: mockBoundaryValidator,
     });
@@ -466,6 +472,7 @@ resolveExecutableFn: mockResolveFn,
       const adapter = new GitAdapter({
         spawnFn: mockSpawnFn,
 resolveExecutableFn: mockResolveFn,
+      trustedGitExecutable: '/usr/bin/git',
       platform: 'posix',
       workspaceBoundaryValidator: mockBoundaryValidator,
     });
@@ -498,6 +505,7 @@ resolveExecutableFn: mockResolveFn,
       const adapter = new GitAdapter({
         spawnFn: mockSpawnFn,
         resolveExecutableFn: mockResolveFn,
+        trustedGitExecutable: '/usr/bin/git',
         platform: 'posix',
         workspaceBoundaryValidator: boundaryValidator,
       });
@@ -519,6 +527,7 @@ resolveExecutableFn: mockResolveFn,
       const adapter = new GitAdapter({
         spawnFn: mockSpawnFn,
         resolveExecutableFn: mockResolveFn,
+        trustedGitExecutable: '/usr/bin/git',
         platform: 'posix',
         workspaceBoundaryValidator: boundaryValidator,
       });
@@ -557,6 +566,7 @@ resolveExecutableFn: mockResolveFn,
       const adapter = new GitAdapter({
         spawnFn: mockSpawnFn,
         resolveExecutableFn: mockResolveFn,
+        trustedGitExecutable: '/usr/bin/git',
         platform: 'posix',
         workspaceBoundaryValidator: mockBoundaryValidator,
       });
@@ -587,6 +597,7 @@ resolveExecutableFn: mockResolveFn,
       const adapter = new GitAdapter({
         spawnFn: mockSpawnFn,
         resolveExecutableFn: mockResolveFn,
+        trustedGitExecutable: '/usr/bin/git',
         platform: 'posix',
         workspaceBoundaryValidator: mockBoundaryValidator,
       });
@@ -615,6 +626,7 @@ resolveExecutableFn: mockResolveFn,
       const adapter = new GitAdapter({
         spawnFn: mockSpawnFn,
         resolveExecutableFn: mockResolveFn,
+        trustedGitExecutable: '/usr/bin/git',
         platform: 'posix',
         workspaceBoundaryValidator: mockBoundaryValidator,
       });
@@ -625,6 +637,99 @@ resolveExecutableFn: mockResolveFn,
       expect(mockSpawnFn).not.toHaveBeenCalled();
       expect(result.error).not.toBeNull();
       expect(result.error!.code).toBe(GitErrorCode.GIT_UNAVAILABLE);
+    });
+  });
+
+  describe('stderr credential redaction', () => {
+    it('redacts userinfo credentials in stderr', async () => {
+      const mockSpawnFn = vi.fn(() =>
+        createMockChildProcess(
+          1,
+          '',
+          "fatal: could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\nfatal: Could not read from remote repository 'https://user:pass@github.com/owner/repo.git'."
+        )
+      );
+      const adapter = new GitAdapter({
+        spawnFn: mockSpawnFn,
+        resolveExecutableFn: mockResolveFn,
+        trustedGitExecutable: '/usr/bin/git',
+        platform: 'posix',
+        workspaceBoundaryValidator: mockBoundaryValidator,
+      });
+
+      const request = await validateGitRequest(createValidatedRequest({ operation: 'remote' }));
+      const result = await adapter.execute(request, new AbortController().signal);
+
+      expect(result.stderr).not.toContain('user:pass');
+      expect(result.stderr).toContain('[REDACTED]');
+    });
+
+    it('redacts token credentials in stderr', async () => {
+      const mockSpawnFn = vi.fn(() =>
+        createMockChildProcess(
+          1,
+          '',
+          "fatal: repository 'https://ghp_token1234567890abcdef@github.com/owner/repo.git' not found"
+        )
+      );
+      const adapter = new GitAdapter({
+        spawnFn: mockSpawnFn,
+        resolveExecutableFn: mockResolveFn,
+        trustedGitExecutable: '/usr/bin/git',
+        platform: 'posix',
+        workspaceBoundaryValidator: mockBoundaryValidator,
+      });
+
+      const request = await validateGitRequest(createValidatedRequest({ operation: 'remote' }));
+      const result = await adapter.execute(request, new AbortController().signal);
+
+      expect(result.stderr).not.toContain('ghp_token');
+      expect(result.stderr).toContain('[REDACTED]');
+    });
+
+    it('redacts sensitive query parameters in stderr', async () => {
+      const mockSpawnFn = vi.fn(() =>
+        createMockChildProcess(
+          0,
+          '',
+          "fatal: Could not read from remote repository 'https://github.com/owner/repo.git?token=ghp_secret123'."
+        )
+      );
+      const adapter = new GitAdapter({
+        spawnFn: mockSpawnFn,
+        resolveExecutableFn: mockResolveFn,
+        trustedGitExecutable: '/usr/bin/git',
+        platform: 'posix',
+        workspaceBoundaryValidator: mockBoundaryValidator,
+      });
+
+      const request = await validateGitRequest(createValidatedRequest({ operation: 'remote' }));
+      const result = await adapter.execute(request, new AbortController().signal);
+
+      expect(result.stderr).not.toContain('ghp_secret');
+      expect(result.stderr).toContain('token=[REDACTED]');
+    });
+
+    it('does not expose raw resolver error messages in gitUnavailableResult', async () => {
+      const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
+      const mockResolveFn = vi.fn(async () => {
+        throw new Error('failed to access https://user:pass@internal.server/repo.git');
+      });
+      const adapter = new GitAdapter({
+        spawnFn: mockSpawnFn,
+        resolveExecutableFn: mockResolveFn,
+        trustedGitExecutable: '/usr/bin/git',
+        platform: 'posix',
+        workspaceBoundaryValidator: mockBoundaryValidator,
+      });
+
+      const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
+      const result = await adapter.execute(request, new AbortController().signal);
+
+      expect(result.error).not.toBeNull();
+      expect(result.error!.code).toBe(GitErrorCode.GIT_UNAVAILABLE);
+      expect(result.stderr).not.toContain('user:pass');
+      expect(result.stderr).toContain('[REDACTED]');
     });
   });
 });

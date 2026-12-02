@@ -611,7 +611,7 @@ export class GitAdapter {
       workspaceId: request.workspaceId,
       exitCode: null,
       stdout: '',
-      stderr: message,
+      stderr: redactRemoteUrl(message),
       stdoutTruncated: false,
       stderrTruncated: false,
       outputSizeBytes: 0,
@@ -622,7 +622,7 @@ export class GitAdapter {
       timedOut: false,
       error: {
         code: GitErrorCode.GIT_UNAVAILABLE,
-        message,
+        message: redactRemoteUrl(message),
       },
       data: null,
     };

@@ -301,7 +301,8 @@ const SENSITIVE_QUERY_PARAMS = new Set([
 
 /**
  * Redacts credentials (username:password or token) and sensitive query
- * parameters from a remote URL.
+ * parameters from a remote URL. Operates on URLs embedded anywhere in a
+ * string (e.g. Git stderr output) as well as standalone URLs.
  *
  * Examples:
  *   https://user:pass@github.com/owner/repo.git -> https://[REDACTED]@github.com/owner/repo.git
@@ -311,20 +312,21 @@ const SENSITIVE_QUERY_PARAMS = new Set([
  *   https://github.com/owner/repo.git -> https://github.com/owner/repo.git (no change)
  */
 export function redactRemoteUrl(url: string): string {
-  // Match scheme://userinfo@host/... where userinfo may contain :password
+  // Match scheme://userinfo@host/... where userinfo may contain :password.
+  // No ^ anchor so URLs embedded in error messages are also redacted.
   let redacted = url.replace(
-    /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/[^@/]+@/,
+    /([a-zA-Z][a-zA-Z0-9+.-]*):\/\/[^@/]+@/g,
     (match, scheme: string) => `${scheme}://[REDACTED]@`
   );
 
   // Redact sensitive query parameter values (case-insensitive name match).
   redacted = redacted.replace(
     /([?&])([a-zA-Z_][a-zA-Z0-9_]*)=([^&#]*)/gi,
-    (match, prefix: string, paramName: string, value: string) => {
+    (_match: string, prefix: string, paramName: string, _value: string) => {
       if (SENSITIVE_QUERY_PARAMS.has(paramName.toLowerCase())) {
         return `${prefix}${paramName}=[REDACTED]`;
       }
-      return match;
+      return `${prefix}${paramName}=${_value}`;
     }
   );
 

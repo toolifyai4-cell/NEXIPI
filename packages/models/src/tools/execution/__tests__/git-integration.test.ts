@@ -77,7 +77,7 @@ describe('GitAdapter integration (temp repos)', () => {
   describe('repository root discovery', () => {
     it('resolves the repository root from a temp repo', async () => {
       repoDir = await initTempRepo({ 'README.md': '# Hello' });
-      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator, trustedGitExecutable: 'C:\\Program Files\\Git\\cmd\\git.exe' });
 
       const request = await validateGitRequest(makeRequest('root', repoDir, 'ws-integration'));
       const result = await adapter.execute(request);
@@ -90,7 +90,7 @@ describe('GitAdapter integration (temp repos)', () => {
 
     it('reports not-a-repository for non-repo directories', async () => {
       repoDir = await mkdtemp(join(tmpdir(), 'nexipi-git-no-repo-'));
-      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator, trustedGitExecutable: 'C:\\Program Files\\Git\\cmd\\git.exe' });
 
       const request = await validateGitRequest(makeRequest('root', repoDir, 'ws-integration'));
       const result = await adapter.execute(request);
@@ -103,7 +103,7 @@ describe('GitAdapter integration (temp repos)', () => {
   describe('status', () => {
     it('parses clean working tree', async () => {
       repoDir = await initTempRepo({ 'README.md': '# Hello' });
-      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator, trustedGitExecutable: 'C:\\Program Files\\Git\\cmd\\git.exe' });
 
       const request = await validateGitRequest(makeRequest('status', repoDir, 'ws-integration'));
       const result = await adapter.execute(request);
@@ -115,7 +115,7 @@ describe('GitAdapter integration (temp repos)', () => {
 
     it('parses modified and untracked files', async () => {
       repoDir = await initTempRepo({ 'README.md': '# Hello' });
-      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator, trustedGitExecutable: 'C:\\Program Files\\Git\\cmd\\git.exe' });
 
       // Modify a tracked file (read-only inspection target is the temp repo;
       // this mutation happens in the temp repo, not the NexiPi dev repo).
@@ -150,7 +150,7 @@ describe('GitAdapter integration (temp repos)', () => {
   describe('branch', () => {
     it('lists branches and current branch', async () => {
       repoDir = await initTempRepo({ 'README.md': '# Hello' });
-      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator, trustedGitExecutable: 'C:\\Program Files\\Git\\cmd\\git.exe' });
 
       const request = await validateGitRequest(makeRequest('branch', repoDir, 'ws-integration'));
       const result = await adapter.execute(request);
@@ -170,7 +170,7 @@ describe('GitAdapter integration (temp repos)', () => {
   describe('diff', () => {
     it('parses diff stats for unstaged changes', async () => {
       repoDir = await initTempRepo({ 'README.md': '# Hello\n' });
-      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator, trustedGitExecutable: 'C:\\Program Files\\Git\\cmd\\git.exe' });
 
       await writeFile(join(repoDir, 'README.md'), '# Hello\n# Updated\n');
 
@@ -191,7 +191,7 @@ describe('GitAdapter integration (temp repos)', () => {
   describe('log', () => {
     it('returns bounded commit history', async () => {
       repoDir = await initTempRepo({ 'README.md': '# Hello' });
-      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator, trustedGitExecutable: 'C:\\Program Files\\Git\\cmd\\git.exe' });
 
       const request = await validateGitRequest(
         makeRequest('log', repoDir, 'ws-integration', { kind: 'log', maxCount: 5 })
@@ -208,7 +208,7 @@ describe('GitAdapter integration (temp repos)', () => {
   describe('remote', () => {
     it('returns empty remotes for a repo with no remotes', async () => {
       repoDir = await initTempRepo({ 'README.md': '# Hello' });
-      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ workspaceBoundaryValidator: mockBoundaryValidator, trustedGitExecutable: 'C:\\Program Files\\Git\\cmd\\git.exe' });
 
       const request = await validateGitRequest(
         makeRequest('remote', repoDir, 'ws-integration', { kind: 'remote', verbose: true })

@@ -57,6 +57,56 @@ describe('redactRemoteUrl', () => {
       'https://github.com/org/repo.git'
     );
   });
+
+  it('redacts sensitive query parameters (token)', () => {
+    expect(redactRemoteUrl('https://github.com/owner/repo.git?token=ghp_secret123')).toBe(
+      'https://github.com/owner/repo.git?token=[REDACTED]'
+    );
+  });
+
+  it('redacts access_token query parameter', () => {
+    expect(
+      redactRemoteUrl('https://github.com/owner/repo.git?access_token=abc123def456')
+    ).toBe('https://github.com/owner/repo.git?access_token=[REDACTED]');
+  });
+
+  it('redacts password query parameter', () => {
+    expect(redactRemoteUrl('https://example.com/repo.git?password=secret123')).toBe(
+      'https://example.com/repo.git?password=[REDACTED]'
+    );
+  });
+
+  it('redacts multiple sensitive query parameters', () => {
+    expect(
+      redactRemoteUrl(
+        'https://github.com/owner/repo.git?token=abc123&other=keep&access_token=xyz789'
+      )
+    ).toBe('https://github.com/owner/repo.git?token=[REDACTED]&other=keep&access_token=[REDACTED]');
+  });
+
+  it('matches sensitive parameter names case-insensitively', () => {
+    expect(
+      redactRemoteUrl('https://github.com/owner/repo.git?TOKEN=abc&Access_Token=def')
+    ).toBe('https://github.com/owner/repo.git?TOKEN=[REDACTED]&Access_Token=[REDACTED]');
+  });
+
+  it('preserves non-sensitive query parameters', () => {
+    expect(redactRemoteUrl('https://github.com/owner/repo.git?ref=main&page=1')).toBe(
+      'https://github.com/owner/repo.git?ref=main&page=1'
+    );
+  });
+
+  it('redacts both userinfo credentials and sensitive query parameters', () => {
+    expect(
+      redactRemoteUrl('https://user:pass@github.com/owner/repo.git?token=secret')
+    ).toBe('https://[REDACTED]@github.com/owner/repo.git?token=[REDACTED]');
+  });
+
+  it('handles URL-encoded sensitive values', () => {
+    expect(
+      redactRemoteUrl('https://github.com/owner/repo.git?token=ghp%5Fsecret%5F123')
+    ).toBe('https://github.com/owner/repo.git?token=[REDACTED]');
+  });
 });
 
 describe('parseRepositoryRoot', () => {
