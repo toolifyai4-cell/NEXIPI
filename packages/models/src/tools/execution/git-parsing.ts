@@ -118,32 +118,30 @@ function parseStatusV2Line(line: string): GitStatusEntry | null {
   }
 
   const rest = line.slice(2);
-  const spaceIndices: number[] = [];
-  for (let i = 0; i < rest.length; i++) {
+
+  // The XY field is always 2 characters: index status + worktree status.
+  // Position 2 must be a space separating XY from the submodule status.
+  const xy = rest.slice(0, 2);
+  if (xy.length !== 2 || rest[2] !== ' ') {
+    return null;
+  }
+
+  // XY is rest[0..1], separator space is rest[2]. Start counting field
+  // separator spaces from position 3 (after "XY ").
+  const fieldSpaceIndices: number[] = [];
+  for (let i = 3; i < rest.length; i++) {
     if (rest[i] === ' ') {
-      spaceIndices.push(i);
+      fieldSpaceIndices.push(i);
     }
   }
 
-  // Need at least 8 spaces to separate 8 fixed fields from the path.
-  if (spaceIndices.length < 8) {
+  // 7 fixed fields (sub, mH, mI, mW, mX, uH, uI) each followed by a space,
+  // then the path. The 7th field-space separates uI from the path.
+  if (fieldSpaceIndices.length < 7) {
     return null;
   }
 
-  const xyStart = 0;
-  const xyEnd = spaceIndices[0];
-  const xy = rest.slice(xyStart, xyEnd);
-
-  if (xy.length !== 2) {
-    return null;
-  }
-
-  // The path starts after the 8th space.
-  const eighthSpace = spaceIndices[7];
-  if (eighthSpace === undefined) {
-    return null;
-  }
-  const pathStart = eighthSpace + 1;
+  const pathStart = fieldSpaceIndices[6] + 1;
   const rawPath = rest.slice(pathStart);
   const path = unquoteGitPath(rawPath);
 
@@ -368,10 +366,14 @@ export function parseRemoteVerbose(output: string, stdoutTruncated: boolean): Gi
         push: direction === 'push',
       });
     } else {
-      // Merge fetch/push entries for the same remote name.
-      if (direction === 'push') {
-        // Can't modify readonly, so we rebuild below; this branch is defensive.
-      }
+      // Merge fetch/push entries for the same remote name. Replace the
+      // existing entry with a merged version since GitRemote is readonly.
+      const idx = remotes.indexOf(existing);
+      remotes[idx] = {
+        ...existing,
+        fetch: existing.fetch || direction === 'fetch',
+        push: existing.push || direction === 'push',
+      };
     }
   }
 
@@ -456,9 +458,12 @@ export function parseGitOutput(
         GitErrorCode.GIT_UNSUPPORTED_OPERATION,
         `Unsupported Git operation for parsing: ${operation}`,
         { operation }
-      );
+    );
   }
+  return false;
 }
+
+export { redactRemoteUrl } from './git-contracts.js';
 
 /**
  * Combines current branch detection (from symbolic-ref) with branch listing

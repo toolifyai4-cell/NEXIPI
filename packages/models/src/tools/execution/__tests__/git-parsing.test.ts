@@ -26,8 +26,8 @@ import {
   redactRemoteUrl,
   isNotARepositoryError,
   isGitUnavailableError,
-} from './git-parsing.js';
-import { GitErrorCode, createGitError } from './git-errors.js';
+} from '../git-parsing.js';
+import { GitErrorCode, createGitError } from '../git-errors.js';
 
 describe('redactRemoteUrl', () => {
   it('redacts username:password in HTTPS URLs', () => {
@@ -71,22 +71,32 @@ describe('parseRepositoryRoot', () => {
   });
 
   it('throws on empty output', () => {
-    expect(() => parseRepositoryRoot('')).toThrow(
-      createGitError(GitErrorCode.GIT_NOT_A_REPOSITORY, expect.any(String))
-    );
+    let error: Error | null = null;
+    try {
+      parseRepositoryRoot('');
+    } catch (e) {
+      error = e as Error;
+    }
+    expect(error).not.toBeNull();
+    expect((error as { code: string }).code).toBe(GitErrorCode.GIT_NOT_A_REPOSITORY);
   });
 
   it('throws on whitespace-only output', () => {
-    expect(() => parseRepositoryRoot('   \n')).toThrow(
-      createGitError(GitErrorCode.GIT_NOT_A_REPOSITORY, expect.any(String))
-    );
+    let error: Error | null = null;
+    try {
+      parseRepositoryRoot('   \n');
+    } catch (e) {
+      error = e as Error;
+    }
+    expect(error).not.toBeNull();
+    expect((error as { code: string }).code).toBe(GitErrorCode.GIT_NOT_A_REPOSITORY);
   });
 });
 
 describe('parseStatusPorcelainV2', () => {
   it('parses modified and staged files', () => {
-    const output = `1 M. 100644 100644 100644 100644 - abc123 abc123 src/file.ts
-1 .M 100644 100644 100644 100644 - abc123 def456 src/other.ts
+    const output = `1 M  100644 100644 100644 100644 - abc123 abc123 src/file.ts
+1  M 100644 100644 100644 100644 - abc123 def456 src/other.ts
 `;
     const result = parseStatusPorcelainV2(output, false);
     expect(result.entries).toHaveLength(2);

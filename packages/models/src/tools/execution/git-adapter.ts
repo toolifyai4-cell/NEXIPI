@@ -155,8 +155,9 @@ function buildGitResult(
     };
   }
 
-  // Parse output only when there was no error and we have stdout.
-  if (error === null && processResult.stdout.length > 0) {
+  // Parse output only when there was no error.
+  // Empty stdout is valid for porcelain formats (e.g. clean status = no changes).
+  if (error === null) {
     try {
       data = parseGitOutput(
         operation,

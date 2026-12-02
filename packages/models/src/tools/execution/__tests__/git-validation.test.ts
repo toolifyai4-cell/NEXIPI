@@ -7,9 +7,9 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { validateGitRequest } from './git-validation.js';
-import { GitErrorCode, createGitError, isGitError } from './git-errors.js';
-import type { GitRequest } from './git-contracts.js';
+import { validateGitRequest } from '../git-validation.js';
+import { GitErrorCode, createGitError, isGitError } from '../git-errors.js';
+import type { GitRequest } from '../git-contracts.js';
 
 function makeRequest(overrides: Partial<GitRequest> = {}): GitRequest {
   return {
@@ -228,7 +228,7 @@ describe('validateGitRequest', () => {
           validateGitRequest(
             makeRequest({
               operation: 'status',
-              options: { kind: 'status', pathspec },
+              options: { kind: 'status', pathspec: pathspecs },
             })
           )
         ).rejects.toMatchObject({ code: GitErrorCode.GIT_INVALID_REQUEST });
