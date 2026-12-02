@@ -1,7 +1,6 @@
 import type {
   ProposalCreatedPayload,
   ApprovalDecision,
-  ApprovalStatus,
   TerminalCommandPayload,
   TerminalStatus,
 } from '../types';
@@ -15,11 +14,11 @@ interface ApprovalPanelProps {
     workspaceId: string,
     fileUri: string
   ) => void;
-  terminalCommands: readonly (TerminalCommandPayload & { status: TerminalStatus })[];
+  terminalCommands?: ReadonlyArray<TerminalCommandPayload & { status: TerminalStatus }>;
   onTerminalCommand?: (
     commandId: string,
     executable: string,
-    arguments: readonly string[],
+    args: readonly string[],
     workingDirectory: string,
     workspaceId: string,
     environmentConfigId?: string
@@ -271,7 +270,10 @@ export function ApprovalPanel({
                   {command.arguments.length > 0 && (
                     <>
                       <span className="nexipi-approval-card-label">Arguments</span>
-                      <span className="nexipi-approval-card-value" title={command.arguments.join(' ')}>
+                      <span
+                        className="nexipi-approval-card-value"
+                        title={command.arguments.join(' ')}
+                      >
                         {command.arguments.join(' ')}
                       </span>
                     </>
@@ -279,7 +281,10 @@ export function ApprovalPanel({
                   {command.environmentConfigId && (
                     <>
                       <span className="nexipi-approval-card-label">Environment config</span>
-                      <span className="nexipi-approval-card-value" title={command.environmentConfigId}>
+                      <span
+                        className="nexipi-approval-card-value"
+                        title={command.environmentConfigId}
+                      >
                         {command.environmentConfigId}
                       </span>
                     </>
@@ -296,7 +301,9 @@ export function ApprovalPanel({
               <div className="nexipi-approval-card-body">
                 <h3 className="nexipi-approval-card-section-title">Command</h3>
                 <div className="nexipi-approval-command">
-                  <code>{command.executable} {command.arguments.join(' ')}</code>
+                  <code>
+                    {command.executable} {command.arguments.join(' ')}
+                  </code>
                 </div>
               </div>
 
@@ -322,13 +329,7 @@ export function ApprovalPanel({
                   <button
                     type="button"
                     className="nexipi-approval-btn nexipi-approval-btn--reject"
-                    onClick={() =>
-                      onTerminalDecision(
-                        command.commandId,
-                        'reject',
-                        'rejected'
-                      )
-                    }
+                    onClick={() => onTerminalDecision(command.commandId, 'reject', 'rejected')}
                     aria-label={`Reject terminal command ${command.executable}`}
                   >
                     Reject

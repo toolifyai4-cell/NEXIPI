@@ -547,4 +547,106 @@ describe('TerminalApprovalOrchestrator — execution lifecycle', () => {
       await local.dispose();
     }
   });
+
+  it('mirrors terminal command and decision state to the UI via postMessage', async () => {
+    const postMessage = vi.fn();
+    const local = await createOrchestratorHarness({
+      postMessage,
+    });
+    try {
+      vi.spyOn(local.orchestrator['provider'], 'establishUserDecision').mockResolvedValue({
+        decision: 'approve' as const,
+        boundary: 'test-boundary' as const,
+        decidedAt: NOW,
+        expiresAt: null,
+      } as TrustedUserDecision);
+
+      vi.spyOn(local.orchestrator['executionService'], 'submit').mockImplementation(() => ({
+        promise: Promise.resolve({
+          kind: 'terminal-execution-result',
+          requestId: 'exec-test-1',
+          terminalId: 'term-test-1',
+          state: 'completed',
+          exitCode: 0,
+          exitSignal: null,
+          stdout: '',
+          stderr: '',
+          stdoutTruncated: false,
+          stderrTruncated: false,
+          outputSizeBytes: 0,
+          startedAt: NOW,
+          completedAt: NOW + 1000,
+          executionMs: 1000,
+          cancelled: false,
+          timedOut: false,
+          terminationStatus: 'confirmed',
+          error: null,
+        }),
+      }));
+
+      const command = makeCommand();
+      const result = await local.orchestrator.executeTerminalCommand(command);
+
+      expect(result.state).toBe('completed');
+
+      // First the pending command is mirrored before the trusted dialog.
+      expect(postMessage).toHaveBeenCalledWith({
+        type: 'terminalCommand',
+        payload: {
+          commandId: command.commandId,
+          executable: command.executable,
+          arguments: command.arguments,
+          workingDirectory: command.workingDirectory,
+          workspaceId: command.workspaceId,
+          environmentConfigId: command.environmentConfig?.id,
+        },
+      });
+
+      // Then the approval decision and the final execution outcome.
+      expect(postMessage).toHaveBeenCalledWith({
+        type: 'terminalDecision',
+        payload: { commandId: command.commandId, decision: 'approve', status: 'approved' },
+      });
+      expect(postMessage).toHaveBeenCalledWith({
+        type: 'terminalDecision',
+        payload: { commandId: command.commandId, decision: 'approve', status: 'completed' },
+      });
+    } finally {
+      await local.dispose();
+    }
+  });
+
+  it('mirrors rejection to the UI without executing', async () => {
+    const postMessage = vi.fn();
+    const local = await createOrchestratorHarness({
+      postMessage,
+    });
+    try {
+      vi.spyOn(local.orchestrator['provider'], 'establishUserDecision').mockResolvedValue({
+        decision: 'reject' as const,
+        boundary: 'test-boundary' as const,
+        decidedAt: NOW,
+        expiresAt: null,
+      } as TrustedUserDecision);
+
+      const submitSpy = vi.spyOn(local.orchestrator['executionService'], 'submit');
+
+      const command = makeCommand();
+      const result = await local.orchestrator.executeTerminalCommand(command);
+
+      expect(result.state).toBe('rejected');
+      expect(submitSpy).not.toHaveBeenCalled();
+
+      expect(postMessage).toHaveBeenCalledWith({
+        type: 'terminalCommand',
+        payload: expect.objectContaining({ commandId: command.commandId }),
+      });
+      expect(postMessage).toHaveBeenCalledWith({
+        type: 'terminalDecision',
+        payload: { commandId: command.commandId, decision: 'reject', status: 'rejected' },
+      });
+    } finally {
+      await local.dispose();
+    }
+  });
 });

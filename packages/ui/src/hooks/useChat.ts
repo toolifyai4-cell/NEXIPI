@@ -504,7 +504,7 @@ export function useChat(options: UseChatOptions = {}) {
     (
       commandId: string,
       executable: string,
-      arguments: readonly string[],
+      args: readonly string[],
       workingDirectory: string,
       workspaceId: string,
       environmentConfigId?: string
@@ -512,7 +512,7 @@ export function useChat(options: UseChatOptions = {}) {
       const payload: TerminalCommandPayload = {
         commandId,
         executable,
-        arguments,
+        arguments: args,
         workingDirectory,
         workspaceId,
         ...(environmentConfigId ? { environmentConfigId } : {}),

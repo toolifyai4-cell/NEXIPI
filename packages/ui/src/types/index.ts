@@ -30,12 +30,7 @@ export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'dismissed' |
  * with execution outcomes so rejection, timeout, cancellation, and errors are
  * distinguishable from a successful completion.
  */
-export type TerminalStatus =
-  | ApprovalStatus
-  | 'completed'
-  | 'cancelled'
-  | 'timed-out'
-  | 'disposed';
+export type TerminalStatus = ApprovalStatus | 'completed' | 'cancelled' | 'timed-out' | 'disposed';
 
 export interface WelcomePrompt {
   label: string;

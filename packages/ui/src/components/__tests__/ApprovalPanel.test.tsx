@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ApprovalPanel } from '../ApprovalPanel';
 import type { ProposalCreatedPayload } from '../../types';
+import type { TerminalCommandPayload, TerminalStatus } from '../../types';
 
 function makeProposal(overrides: Record<string, unknown> = {}): ProposalCreatedPayload {
   return {
@@ -128,5 +129,143 @@ describe('ApprovalPanel', () => {
 
     expect(screen.queryByText('Edit proposal awaiting approval')).not.toBeInTheDocument();
     expect(onApprovalAction).not.toHaveBeenCalled();
+  });
+
+  function makeTerminalCommand(
+    overrides: Partial<TerminalCommandPayload> & { status?: TerminalStatus } = {}
+  ): TerminalCommandPayload & { status: TerminalStatus } {
+    return {
+      commandId: 'tc-1',
+      executable: 'echo',
+      arguments: ['hi'],
+      workingDirectory: '.',
+      workspaceId: 'ws-1',
+      status: 'pending',
+      ...overrides,
+    };
+  }
+
+  describe('Terminal commands', () => {
+    it('renders a pending terminal command with command context and action buttons', () => {
+      const onTerminalCommand = vi.fn();
+      const onTerminalDecision = vi.fn();
+      render(
+        <ApprovalPanel
+          proposals={[]}
+          onApprovalAction={vi.fn()}
+          terminalCommands={[makeTerminalCommand()]}
+          onTerminalCommand={onTerminalCommand}
+          onTerminalDecision={onTerminalDecision}
+        />
+      );
+
+      expect(screen.getByText('Terminal command awaiting approval')).toBeInTheDocument();
+      expect(screen.getByText('echo')).toBeInTheDocument();
+      expect(screen.getByText('hi')).toBeInTheDocument();
+      expect(screen.getByText('ws-1')).toBeInTheDocument();
+      expect(screen.getByText('.')).toBeInTheDocument();
+      expect(screen.getByText('Pending approval')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /Approve terminal command echo/i })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /Reject terminal command echo/i })
+      ).toBeInTheDocument();
+    });
+
+    it('calls onTerminalCommand with the exact command identity when approving', () => {
+      const onTerminalCommand = vi.fn();
+      const onTerminalDecision = vi.fn();
+      render(
+        <ApprovalPanel
+          proposals={[]}
+          onApprovalAction={vi.fn()}
+          terminalCommands={[
+            makeTerminalCommand({
+              commandId: 'tc-1',
+              executable: 'npm',
+              arguments: ['run', 'build'],
+            }),
+          ]}
+          onTerminalCommand={onTerminalCommand}
+          onTerminalDecision={onTerminalDecision}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Approve terminal command npm/i }));
+
+      expect(onTerminalCommand).toHaveBeenCalledWith(
+        'tc-1',
+        'npm',
+        ['run', 'build'],
+        '.',
+        'ws-1',
+        undefined
+      );
+      expect(onTerminalDecision).not.toHaveBeenCalled();
+    });
+
+    it('calls onTerminalDecision with reject when rejecting a terminal command', () => {
+      const onTerminalCommand = vi.fn();
+      const onTerminalDecision = vi.fn();
+      render(
+        <ApprovalPanel
+          proposals={[]}
+          onApprovalAction={vi.fn()}
+          terminalCommands={[makeTerminalCommand()]}
+          onTerminalCommand={onTerminalCommand}
+          onTerminalDecision={onTerminalDecision}
+        />
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Reject terminal command echo/i }));
+
+      expect(onTerminalDecision).toHaveBeenCalledWith('tc-1', 'reject', 'rejected');
+      expect(onTerminalCommand).not.toHaveBeenCalled();
+    });
+
+    it('shows terminal execution outcomes without action buttons for non-pending commands', () => {
+      const onTerminalCommand = vi.fn();
+      const onTerminalDecision = vi.fn();
+      render(
+        <ApprovalPanel
+          proposals={[]}
+          onApprovalAction={vi.fn()}
+          terminalCommands={[
+            makeTerminalCommand({ commandId: 'tc-2', status: 'completed' }),
+            makeTerminalCommand({ commandId: 'tc-3', status: 'failed' }),
+            makeTerminalCommand({ commandId: 'tc-4', status: 'cancelled' }),
+            makeTerminalCommand({ commandId: 'tc-5', status: 'rejected' }),
+          ]}
+          onTerminalCommand={onTerminalCommand}
+          onTerminalDecision={onTerminalDecision}
+        />
+      );
+
+      expect(screen.getByText('Completed')).toBeInTheDocument();
+      expect(screen.getByText('Failed')).toBeInTheDocument();
+      expect(screen.getByText('Cancelled')).toBeInTheDocument();
+      expect(screen.getByText('Rejected')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Approve/i })).not.toBeInTheDocument();
+      expect(onTerminalCommand).not.toHaveBeenCalled();
+      expect(onTerminalDecision).not.toHaveBeenCalled();
+    });
+
+    it('renders nothing when there are no terminal commands', () => {
+      const onTerminalCommand = vi.fn();
+      const onTerminalDecision = vi.fn();
+      render(
+        <ApprovalPanel
+          proposals={[]}
+          onApprovalAction={vi.fn()}
+          terminalCommands={[]}
+          onTerminalCommand={onTerminalCommand}
+          onTerminalDecision={onTerminalDecision}
+        />
+      );
+
+      expect(screen.queryByText('Terminal command awaiting approval')).not.toBeInTheDocument();
+      expect(onTerminalCommand).not.toHaveBeenCalled();
+    });
   });
 });

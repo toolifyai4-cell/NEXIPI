@@ -611,4 +611,120 @@ describe('useChat hook', () => {
       })
     );
   });
+
+  const simulateTerminalCommand = (overrides: Record<string, unknown> = {}) => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'terminalCommand',
+          payload: {
+            commandId: 'tc-1',
+            executable: 'echo',
+            arguments: ['hi'],
+            workingDirectory: '.',
+            workspaceId: 'ws-1',
+            ...overrides,
+          },
+        },
+      })
+    );
+  };
+
+  const simulateTerminalDecision = (overrides: Record<string, unknown> = {}) => {
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'terminalDecision',
+          payload: {
+            commandId: 'tc-1',
+            decision: 'approve',
+            status: 'completed',
+            ...overrides,
+          },
+        },
+      })
+    );
+  };
+
+  it('terminalCommand message adds a pending terminal command', () => {
+    const { result } = renderHook(() => useChat());
+    expect(result.current.pendingTerminalCommands).toEqual([]);
+
+    act(() => {
+      simulateTerminalCommand();
+    });
+
+    expect(result.current.pendingTerminalCommands).toHaveLength(1);
+    expect(result.current.pendingTerminalCommands[0].commandId).toBe('tc-1');
+    expect(result.current.pendingTerminalCommands[0].executable).toBe('echo');
+    expect(result.current.pendingTerminalCommands[0].status).toBe('pending');
+  });
+
+  it('terminalCommand message upserts by commandId (no duplicates)', () => {
+    const { result } = renderHook(() => useChat());
+    act(() => {
+      simulateTerminalCommand();
+      simulateTerminalCommand({ executable: 'ls' });
+    });
+    expect(result.current.pendingTerminalCommands).toHaveLength(1);
+    expect(result.current.pendingTerminalCommands[0].executable).toBe('ls');
+  });
+
+  it('terminalDecision message updates the terminal command status', () => {
+    const { result } = renderHook(() => useChat());
+    act(() => {
+      simulateTerminalCommand();
+    });
+    expect(result.current.pendingTerminalCommands[0].status).toBe('pending');
+
+    act(() => {
+      simulateTerminalDecision({ status: 'completed' });
+    });
+    expect(result.current.pendingTerminalCommands[0].status).toBe('completed');
+  });
+
+  it('terminalDecision for an unknown command is ignored', () => {
+    const { result } = renderHook(() => useChat());
+    act(() => {
+      simulateTerminalDecision({ commandId: 'unknown', status: 'completed' });
+    });
+    expect(result.current.pendingTerminalCommands).toEqual([]);
+  });
+
+  it('handleTerminalCommand posts a terminalCommand webview message', () => {
+    const postMessage = vi.fn();
+    mockVscodeApi(postMessage);
+    const { result } = renderHook(() => useChat());
+
+    act(() => {
+      result.current.handleTerminalCommand('tc-1', 'echo', ['hi'], '.', 'ws-1', 'env-1');
+    });
+
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'terminalCommand',
+      payload: {
+        commandId: 'tc-1',
+        executable: 'echo',
+        arguments: ['hi'],
+        workingDirectory: '.',
+        workspaceId: 'ws-1',
+        environmentConfigId: 'env-1',
+      },
+    });
+  });
+
+  it('handleTerminalDecision posts a terminalDecision webview message', () => {
+    const postMessage = vi.fn();
+    mockVscodeApi(postMessage);
+    const { result } = renderHook(() => useChat());
+
+    act(() => {
+      result.current.handleTerminalDecision('tc-1', 'reject', 'rejected');
+    });
+
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'terminalDecision',
+      payload: { commandId: 'tc-1', decision: 'reject', status: 'rejected' },
+    });
+  });
 });

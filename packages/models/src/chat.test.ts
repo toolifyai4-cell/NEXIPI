@@ -2258,6 +2258,8 @@ describe('ChatService', () => {
     let service: ChatService;
     let toolRegistry: ToolRegistry;
     let toolExecutionService: ToolExecutionService;
+    let mockProvider: ModelProvider;
+    let mockSubmitBatch: ReturnType<typeof vi.fn>;
     let executeCallCount = 0;
 
     const providerId = createProviderId('terminal-provider');
@@ -2277,7 +2279,10 @@ describe('ChatService', () => {
       },
     };
 
-    function makeTerminalResult(state: 'completed' | 'failed' | 'rejected' | 'cancelled', errorMessage?: string) {
+    function makeTerminalResult(
+      state: 'completed' | 'failed' | 'rejected' | 'cancelled',
+      errorMessage?: string
+    ) {
       return {
         kind: 'terminal-execution-result' as const,
         requestId: 'req-1',
@@ -2302,8 +2307,9 @@ describe('ChatService', () => {
 
     beforeEach(() => {
       executeCallCount = 0;
+      mockSubmitBatch = vi.fn();
       const registry = createProviderRegistry();
-      const mockProvider = {
+      mockProvider = {
         metadata: { id: providerId, name: 'Terminal Provider', version: '1.0.0' },
         initialize: vi.fn().mockResolvedValue(undefined),
         dispose: vi.fn().mockResolvedValue(undefined),
@@ -2357,7 +2363,9 @@ describe('ChatService', () => {
             finishReason: 'stop',
           });
         }),
-        healthCheck: vi.fn().mockResolvedValue({ status: 'healthy', lastChecked: Date.now(), latencyMs: 10 }),
+        healthCheck: vi
+          .fn()
+          .mockResolvedValue({ status: 'healthy', lastChecked: Date.now(), latencyMs: 10 }),
       } as unknown as ModelProvider;
       registry.register(mockProvider);
 
@@ -2368,7 +2376,7 @@ describe('ChatService', () => {
 
       toolExecutionService = {
         createTurn: vi.fn(() => ({
-          submitBatch: vi.fn(),
+          submitBatch: mockSubmitBatch,
           dispose: vi.fn(),
         })),
         getConfig: vi.fn(() => ({
@@ -2399,7 +2407,7 @@ describe('ChatService', () => {
 
     it('routes a run_terminal tool call through the tool execution service and appends the terminal result', async () => {
       const completed = makeTerminalResult('completed');
-      (toolExecutionService.createTurn() as { submitBatch: ReturnType<typeof vi.fn> }).submitBatch.mockResolvedValueOnce([
+      mockSubmitBatch.mockResolvedValueOnce([
         { kind: 'success' as const, output: completed, executionMs: 50, truncated: false },
       ]);
 
@@ -2407,9 +2415,8 @@ describe('ChatService', () => {
       const assistantMessageId = await service.sendMessage(conversation.id, 'run echo hi');
       await new Promise(resolve => setTimeout(resolve, 50));
 
-      const toolTurn = toolExecutionService.createTurn.mock.calls[0]?.[0];
-      expect(toolTurn).toBeDefined();
-      expect(mockProvider.execute).toHaveBeenCalled();
+      expect(toolExecutionService.createTurn).toHaveBeenCalled();
+      expect(mockSubmitBatch).toHaveBeenCalled();
 
       const messages = service.getMessages(conversation.id);
       const toolMessage = messages.find(m => m.role === 'tool');
@@ -2423,9 +2430,13 @@ describe('ChatService', () => {
     });
 
     it('appends a rejected terminal result without marking it successful', async () => {
-      const rejected = makeTerminalResult('rejected');
-      (toolExecutionService.createTurn() as { submitBatch: ReturnType<typeof vi.fn> }).submitBatch.mockResolvedValueOnce([
-        { kind: 'failure' as const, error: { code: 'TERMINAL_REJECTED', message: 'not approved', retryable: false }, executionMs: 0, truncated: false },
+      mockSubmitBatch.mockResolvedValueOnce([
+        {
+          kind: 'failure' as const,
+          error: { code: 'TERMINAL_REJECTED', message: 'not approved', retryable: false },
+          executionMs: 0,
+          truncated: false,
+        },
       ]);
 
       const conversation = service.createConversation('Rejected');
@@ -2440,9 +2451,13 @@ describe('ChatService', () => {
     });
 
     it('appends a failed terminal result with the error', async () => {
-      const failed = makeTerminalResult('failed', 'process spawn failed');
-      (toolExecutionService.createTurn() as { submitBatch: ReturnType<typeof vi.fn> }).submitBatch.mockResolvedValueOnce([
-        { kind: 'failure' as const, error: { code: 'TERMINAL_FAILED', message: 'process spawn failed', retryable: false }, executionMs: 0, truncated: false },
+      mockSubmitBatch.mockResolvedValueOnce([
+        {
+          kind: 'failure' as const,
+          error: { code: 'TERMINAL_FAILED', message: 'process spawn failed', retryable: false },
+          executionMs: 0,
+          truncated: false,
+        },
       ]);
 
       const conversation = service.createConversation('Failed');
@@ -2458,7 +2473,6 @@ describe('ChatService', () => {
     });
 
     it('routes a read-only tool call through the same tool execution path (regression)', async () => {
-      // Force the provider to request a read-only tool instead of run_terminal
       (mockProvider.execute as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
         executeCallCount++;
         return Promise.resolve({
@@ -2485,8 +2499,13 @@ describe('ChatService', () => {
           finishReason: 'tool_calls',
         });
       });
-      (toolExecutionService.createTurn() as { submitBatch: ReturnType<typeof vi.fn> }).submitBatch.mockResolvedValueOnce([
-        { kind: 'success' as const, output: { content: 'hello world' }, executionMs: 10, truncated: false },
+      mockSubmitBatch.mockResolvedValueOnce([
+        {
+          kind: 'success' as const,
+          output: { content: 'hello world' },
+          executionMs: 10,
+          truncated: false,
+        },
       ]);
 
       const conversation = service.createConversation('ReadOnly');

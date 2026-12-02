@@ -346,9 +346,10 @@ export class TerminalApprovalOrchestrator {
       });
     }
 
-    // --- Steps 7-9: Approved. The capability was produced by the trusted ---
+    // --- Step 7-9: Approved. The capability was produced by the trusted ---
     // boundary and will be independently verified by the injected verifier ---
     // inside TerminalExecutionService.submit() before any process is created.
+    this.notifyTerminalDecision(command.commandId, 'approve', 'approved');
     const request: TerminalExecutionRequest = {
       kind: 'terminal-execution-request',
       requestId: this.createApprovalId(),

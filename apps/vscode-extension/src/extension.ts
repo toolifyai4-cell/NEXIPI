@@ -997,11 +997,14 @@ export function createRoutedRunTerminalTool(): ToolDefinition {
       idempotent: false,
       version: '1.0.0',
     },
-    execute: async (
-      input: unknown,
-      context: ToolExecutionContext
-    ): Promise<unknown> => {
-      const { executable, arguments: args, workingDirectory, workspaceId, environmentConfigId } = input as z.infer<typeof RunTerminalInputSchema>;
+    execute: async (input: unknown, context: ToolExecutionContext): Promise<unknown> => {
+      const {
+        executable,
+        arguments: args,
+        workingDirectory,
+        workspaceId,
+        environmentConfigId,
+      } = input as z.infer<typeof RunTerminalInputSchema>;
 
       if (context.signal?.aborted) {
         throw createToolError(ToolErrorCode.TOOL_CANCELLED, 'Operation cancelled', {
@@ -1025,9 +1028,10 @@ export function createRoutedRunTerminalTool(): ToolDefinition {
         arguments: args,
         workingDirectory,
         workspaceId,
-        environmentConfig: environmentConfigId !== undefined
-          ? { kind: 'environment-config-reference', id: environmentConfigId }
-          : undefined,
+        environmentConfig:
+          environmentConfigId !== undefined
+            ? { kind: 'environment-config-reference', id: environmentConfigId }
+            : undefined,
         proposedAt: Date.now(),
       };
 
@@ -1555,8 +1559,7 @@ class NexiPiSidebarProvider implements vscode.WebviewViewProvider {
         }
         case 'terminalDecision': {
           const payload = msg.payload as
-            | { commandId?: string; decision?: string; status?: string; reason?: string }
-            | undefined;
+            { commandId?: string; decision?: string; status?: string; reason?: string } | undefined;
           this._logger.info('Terminal decision received from webview', { payload });
           // Trusted decisions are established by the orchestrator's provider.
           // Acknowledge the UI state so the webview can reflect it without
@@ -1566,8 +1569,7 @@ class NexiPiSidebarProvider implements vscode.WebviewViewProvider {
               type: 'terminalDecision',
               payload: {
                 commandId: payload.commandId,
-                decision: (payload.decision as 'approve' | 'reject' | 'cancel' | 'dismiss') ??
-                  null,
+                decision: (payload.decision as 'approve' | 'reject' | 'cancel' | 'dismiss') ?? null,
                 status: payload.status ?? 'rejected',
                 reason: payload.reason,
               },
