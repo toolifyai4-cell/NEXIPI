@@ -14,6 +14,7 @@ import { validateGitRequest } from '../git-validation.js';
 import { GitErrorCode, createGitError, isGitError } from '../git-errors.js';
 import type { WorkspaceBoundaryValidator } from '../command-validation.js';
 import type { ExecutableResolutionResult } from '../executable-policy.js';
+import type { KillProcessTreeFunction } from '../process-adapter.js';
 
 // Mock spawnControlledProcess to use an injected spawnFn.
 // We test the adapter by injecting a mock spawnFn into the constructor.
@@ -213,7 +214,7 @@ describe('GitAdapter', () => {
   describe('cancellation and timeout', () => {
     it('passes AbortSignal to the spawn adapter', async () => {
       const mockSpawnFn = vi.fn(() => createMockChildProcess(0, '', ''));
-      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator, killTree: vi.fn(() => true) as KillProcessTreeFunction });
 
       const controller = new AbortController();
       const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
@@ -225,11 +226,32 @@ describe('GitAdapter', () => {
     });
 
     it('marks cancelled when spawn is killed', async () => {
-      const child = createMockChildProcess(0, '', '', { delayMs: 100 });
-      const killSpy = vi.fn(child.kill);
-      child.kill = killSpy;
+      let closeHandler: ((code: number | null, sig: string | null) => void) | null = null;
+      const killSignals: string[] = [];
+      const child: any = {
+        pid: 1234,
+        killed: false,
+        kill(signal?: string): boolean {
+          killSignals.push(signal ?? 'SIGTERM');
+          child.killed = true;
+          setTimeout(() => {
+            if (closeHandler) {
+              closeHandler(0, null);
+            }
+          }, 0);
+          return true;
+        },
+        stdout: new EventEmitter() as unknown as NodeJS.ReadableStream,
+        stderr: new EventEmitter() as unknown as NodeJS.ReadableStream,
+        on: vi.fn((event: string, handler: (...args: any[]) => void) => {
+          if (event === 'close') {
+            closeHandler = handler;
+          }
+        }),
+        emit() {},
+      };
       const mockSpawnFn = vi.fn(() => child);
-      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator });
+      const adapter = new GitAdapter({ spawnFn: mockSpawnFn, resolveExecutableFn: mockResolveFn, trustedGitExecutable: '/usr/bin/git', workspaceBoundaryValidator: mockBoundaryValidator, killTree: vi.fn(() => true) as KillProcessTreeFunction, terminationGraceMs: 5 });
 
       const controller = new AbortController();
       const request = await validateGitRequest(createValidatedRequest({ operation: 'root' }));
@@ -239,7 +261,7 @@ describe('GitAdapter', () => {
       controller.abort();
       await promise;
 
-      expect(killSpy).toHaveBeenCalled();
+      expect(killSignals).toContain('SIGKILL');
     });
   });
 

@@ -32,6 +32,12 @@ export interface ProcessSpawnOptions {
   /** Maximum execution time in milliseconds. Optional; when set, the process
    *  is terminated and timedOut is reported if it exceeds this bound. */
   readonly maxExecutionMs?: number;
+  /** Grace period in milliseconds for graceful termination before forced
+   *  termination escalation. Defaults to 5000ms. */
+  readonly terminationGraceMs?: number;
+  /** Optional process-tree termination function. Defaults to
+   *  `defaultKillProcessTree`. Injected for testability. */
+  readonly killTree?: KillProcessTreeFunction;
   /** Whether to hide the console window on Windows. Default true. */
   readonly windowsHide?: boolean;
 }
@@ -305,7 +311,7 @@ export async function spawnControlledProcess(
   options: ProcessSpawnOptions,
   spawnFn: SpawnFunction = spawn
 ): Promise<SpawnResult> {
-  const { cwd, env, signal, maxOutputBytes, maxExecutionMs, windowsHide = true } = options;
+  const { cwd, env, signal, maxOutputBytes, maxExecutionMs, terminationGraceMs = 5_000, killTree, windowsHide = true } = options;
 
   const startedAt = Date.now();
   const stdoutChunks: Buffer[] = [];
@@ -336,7 +342,7 @@ export async function spawnControlledProcess(
   const abortHandler = (): void => {
     if (!child.killed) {
       killed = true;
-      child.kill('SIGTERM');
+      void terminateProcessTree(handle, killTree ?? defaultKillProcessTree, terminationGraceMs);
     }
   };
 
@@ -376,7 +382,7 @@ export async function spawnControlledProcess(
   if (maxExecutionMs !== undefined && maxExecutionMs > 0) {
     timeoutTimer = setTimeout(() => {
       timedOut = true;
-      handle.kill('SIGTERM');
+      void terminateProcessTree(handle, killTree ?? defaultKillProcessTree, terminationGraceMs);
     }, maxExecutionMs);
   }
 

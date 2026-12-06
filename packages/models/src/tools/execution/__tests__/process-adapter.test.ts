@@ -68,6 +68,8 @@ function makeSpawnOptions(overrides: Partial<ProcessSpawnOptions> = {}): Process
     env: {},
     signal: new AbortController().signal,
     maxOutputBytes: 1024 * 1024,
+    killTree: vi.fn(() => true) as KillProcessTreeFunction,
+    terminationGraceMs: 5,
     ...overrides,
   };
 }
@@ -446,6 +448,184 @@ describe('spawnControlledProcess — timeout enforcement', () => {
     await new Promise(resolve => setTimeout(resolve, 100));
     expect(result.timedOut).toBe(true);
     expect(mock.killed).toBe(true);
+  });
+});
+
+describe('spawnControlledProcess — process-tree termination', () => {
+  // Helper for termination tests: creates a mock child process with an
+  // injectable killTree function, kill-signal tracking, and controlled close.
+  function createTerminationMock(overrides: {
+    exitCode?: number | null;
+    exitSignal?: string | null;
+    exitAfterKillMs?: number; // delay before 'close' fires after mock.kill()
+    killTreeResult?: boolean; // what the injected killTree returns
+  }): {
+    mock: any;
+    killTree: KillProcessTreeFunction;
+  } {
+    const killSignals: string[] = [];
+    let closeHandler: ((code: number | null, sig: string | null) => void) | null = null;
+    let fired = false;
+
+    const killTree: KillProcessTreeFunction = vi.fn((_pid: number, signal?: string) => {
+      killSignals.push(signal ?? 'SIGTERM');
+      return overrides.killTreeResult ?? true;
+    }) as unknown as KillProcessTreeFunction;
+
+    const mock: any = {
+      pid: 12345,
+      killed: false,
+      killSignals,
+      kill(signal?: string): boolean {
+        killSignals.push(signal ?? 'SIGTERM');
+        mock.killed = true;
+        if (overrides.exitAfterKillMs !== undefined) {
+          setTimeout(() => {
+        if (!fired && closeHandler) {
+          fired = true;
+          closeHandler(overrides.exitCode !== undefined ? overrides.exitCode : 0, overrides.exitSignal !== undefined ? overrides.exitSignal : null);
+        }
+          }, overrides.exitAfterKillMs);
+        }
+        return true;
+      },
+      stdout: {
+        on(): void {},
+      },
+      stderr: {
+        on(): void {},
+      },
+      on: vi.fn((event: string, handler: (...args: any[]) => void) => {
+        if (event === 'close') {
+          closeHandler = handler;
+        }
+      }),
+      emit() {},
+    };
+
+    return { mock, killTree };
+  }
+
+  it('timeout triggers graceful termination (SIGTERM) then forced termination (SIGKILL)', async () => {
+    const { mock, killTree } = createTerminationMock({
+      exitCode: null,
+      exitSignal: 'SIGKILL',
+      exitAfterKillMs: 1,
+    });
+    const spawnFn = vi.fn(() => mock) as unknown as Parameters<typeof spawnControlledProcess>[3];
+
+    const promise = spawnControlledProcess(
+      '/bin/sleep',
+      ['100'],
+      makeSpawnOptions({ maxExecutionMs: 10, terminationGraceMs: 5, killTree }),
+      spawnFn
+    );
+
+    const { result } = await promise;
+    expect(result.timedOut).toBe(true);
+    expect(result.killed).toBe(true);
+    expect(result.exitCode).toBeNull();
+    // killTree (graceful SIGTERM) was invoked
+    expect(killTree).toHaveBeenCalledWith(12345, 'SIGTERM');
+    // handle.kill('SIGKILL') reached the mock child
+    expect(mock.killSignals).toContain('SIGKILL');
+  });
+
+  it('cancellation triggers termination and waits for confirmed exit', async () => {
+    const controller = new AbortController();
+    const { mock, killTree } = createTerminationMock({
+      exitCode: 0,
+      exitSignal: null,
+      exitAfterKillMs: 1,
+    });
+    const spawnFn = vi.fn(() => mock) as unknown as Parameters<typeof spawnControlledProcess>[3];
+
+    const promise = spawnControlledProcess(
+      '/bin/sleep',
+      ['100'],
+      makeSpawnOptions({ signal: controller.signal, maxExecutionMs: 10000, terminationGraceMs: 5, killTree }),
+      spawnFn
+    );
+
+    controller.abort();
+
+    const { result } = await promise;
+    expect(result.killed).toBe(true);
+    expect(result.timedOut).toBe(false);
+    expect(killTree).toHaveBeenCalledWith(12345, 'SIGTERM');
+    expect(mock.killSignals).toContain('SIGKILL');
+  });
+
+  it('timeout and cancellation race resolves exactly once', async () => {
+    const controller = new AbortController();
+    const { mock, killTree } = createTerminationMock({
+      exitCode: 0,
+      exitSignal: null,
+      exitAfterKillMs: 1,
+    });
+    const spawnFn = vi.fn(() => mock) as unknown as Parameters<typeof spawnControlledProcess>[3];
+
+    const promise = spawnControlledProcess(
+      '/bin/sleep',
+      ['100'],
+      makeSpawnOptions({ signal: controller.signal, maxExecutionMs: 10, terminationGraceMs: 5, killTree }),
+      spawnFn
+    );
+
+    // Both abort and timeout fire nearly simultaneously.
+    controller.abort();
+
+    const { result } = await promise;
+    expect(result.killed).toBe(true);
+    expect(result.timedOut).toBe(true);
+  });
+
+  it('process that exits during graceful termination reports exit code and timedOut', async () => {
+    const { mock, killTree } = createTerminationMock({
+      exitCode: 0,
+      exitSignal: null,
+      exitAfterKillMs: 1,
+    });
+    const spawnFn = vi.fn(() => mock) as unknown as Parameters<typeof spawnControlledProcess>[3];
+
+    const promise = spawnControlledProcess(
+      '/bin/sleep',
+      ['100'],
+      makeSpawnOptions({ maxExecutionMs: 10, terminationGraceMs: 5, killTree }),
+      spawnFn
+    );
+
+    const { result } = await promise;
+    expect(result.timedOut).toBe(true);
+    expect(result.killed).toBe(true);
+    expect(result.exitCode).toBe(0);
+  });
+
+  it('repeated cancellation does not cause duplicate termination', async () => {
+    const controller = new AbortController();
+    const { mock, killTree } = createTerminationMock({
+      exitCode: 0,
+      exitSignal: null,
+      exitAfterKillMs: 1,
+    });
+    const spawnFn = vi.fn(() => mock) as unknown as Parameters<typeof spawnControlledProcess>[3];
+
+    const promise = spawnControlledProcess(
+      '/bin/sleep',
+      ['100'],
+      makeSpawnOptions({ signal: controller.signal, maxExecutionMs: 10000, terminationGraceMs: 5, killTree }),
+      spawnFn
+    );
+
+    // Abort twice; the handler is { once: true } so only the first fires.
+    controller.abort();
+    controller.abort();
+
+    const { result } = await promise;
+    expect(result.killed).toBe(true);
+    expect(result.timedOut).toBe(false);
+    // killTree should only be invoked once (abort listener is { once: true }).
+    expect(killTree).toHaveBeenCalledTimes(1);
   });
 });
 

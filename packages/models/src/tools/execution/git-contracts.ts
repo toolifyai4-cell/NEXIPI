@@ -18,7 +18,7 @@
  */
 
 import type { WorkspaceBoundaryValidator } from './command-validation.js';
-import type { SpawnFunction } from './process-adapter.js';
+import type { SpawnFunction, KillProcessTreeFunction } from './process-adapter.js';
 import type { resolveExecutable } from './executable-resolution.js';
 import type { Logger } from '@nexipi/core';
 
@@ -258,6 +258,10 @@ export interface GitAdapterOptions {
   readonly resolveExecutableFn?: typeof resolveExecutable;
   readonly platform?: 'win32' | 'posix';
   readonly logger?: Logger;
+  /** Optional process-tree termination function for testability. Defaults to defaultKillProcessTree. */
+  readonly killTree?: KillProcessTreeFunction;
+  /** Grace period in milliseconds for graceful termination before forced termination. Defaults to 5000ms. */
+  readonly terminationGraceMs?: number;
 }
 
 /**

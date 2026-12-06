@@ -225,6 +225,8 @@ export class GitAdapter {
   private readonly spawnFn: SpawnFunction;
   private readonly platform: 'win32' | 'posix';
   private readonly logger: Logger;
+  private readonly killTree: KillProcessTreeFunction | undefined;
+  private readonly terminationGraceMs: number;
 
   constructor(options: GitAdapterOptions) {
     this.gitExecutable = options.gitExecutable ?? 'git';
@@ -241,6 +243,8 @@ export class GitAdapter {
       options.platform ??
       (typeof process !== 'undefined' && process.platform === 'win32' ? 'win32' : 'posix');
     this.logger = options.logger ?? (console as unknown as Logger);
+    this.killTree = options.killTree;
+    this.terminationGraceMs = options.terminationGraceMs ?? 5_000;
   }
 
   /**
@@ -392,6 +396,8 @@ export class GitAdapter {
           signal,
           maxOutputBytes: this.limits.maxOutputBytes,
           maxExecutionMs: this.limits.maxExecutionMs,
+          terminationGraceMs: this.terminationGraceMs,
+          killTree: this.killTree,
           windowsHide: true,
         },
         this.spawnFn
@@ -523,6 +529,8 @@ export class GitAdapter {
           signal,
           maxOutputBytes: this.limits.maxOutputBytes,
           maxExecutionMs: this.limits.maxExecutionMs,
+          terminationGraceMs: this.terminationGraceMs,
+          killTree: this.killTree,
           windowsHide: true,
         },
         this.spawnFn
@@ -548,6 +556,8 @@ export class GitAdapter {
           signal,
           maxOutputBytes: this.limits.maxOutputBytes,
           maxExecutionMs: this.limits.maxExecutionMs,
+          terminationGraceMs: this.terminationGraceMs,
+          killTree: this.killTree,
           windowsHide: true,
         },
         this.spawnFn
