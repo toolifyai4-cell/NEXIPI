@@ -26,6 +26,12 @@ import { validateGitRequest } from './git-validation.js';
 import { GitAdapter } from './git-adapter.js';
 import { GitPermissionPolicy } from './git-permission-policy.js';
 import { GitErrorCode, isGitError, type GitError } from './git-errors.js';
+import type {
+  GitAuthorizationBinding,
+  GitAuthorizationCapability,
+  TrustedGitAuthorizationVerifier,
+} from './git-authorization.js';
+import { computeGitContentHash } from './git-authorization.js';
 
 export interface GitInspectToolDependencies {
   /** Independently trusted Git executable path. Host-controlled configuration only. */
@@ -40,6 +46,12 @@ export interface GitInspectToolDependencies {
   readonly spawnFn?: GitAdapterOptions['spawnFn'];
   readonly resolveExecutableFn?: GitAdapterOptions['resolveExecutableFn'];
   readonly platform?: GitAdapterOptions['platform'];
+  /**
+   * Trusted Git authorization verifier. Required for any operation whose risk
+   * exceeds the permission policy's allowed threshold. When omitted, such
+   * operations fail closed. Stage E implements this using TrustedApprovalService.
+   */
+  readonly trustedGitAuthorizationVerifier?: TrustedGitAuthorizationVerifier;
 }
 
 /**
@@ -72,6 +84,21 @@ const GitRequestInputSchema = z.object({
     ])
     .optional(),
   proposedAt: z.number().int().nonnegative().optional(),
+  /**
+   * Trusted authorization capability for operations whose risk exceeds the
+   * permission policy's allowed threshold. Optional in the schema because
+   * read-only operations within the threshold do not require it. When present
+   * it is always verified through the injected verifier; a caller-supplied
+   * object is never trusted on its own.
+   */
+  trustedGitAuthorization: z
+    .object({
+      kind: z.literal('git-authorization-capability'),
+      capabilityId: z.string().min(1),
+      boundContentHash: z.string().min(1),
+      expiresAt: z.number().int().nonnegative().optional(),
+    })
+    .optional(),
 });
 
 function gitErrorToToolError(error: GitError): ToolError {
@@ -146,10 +173,67 @@ export function createGitInspectToolDefinition(
 
       const operation = validated.request.operation;
 
-      // Per-operation risk gate enforced by the Git permission policy. This is
-      // in addition to Stage B's operation allowlist and cannot be influenced
-      // by model input.
-      if (!policy.isOperationPermitted(operation)) {
+      // Per-operation risk gate enforced by the Git permission policy.
+      // Operations within the allowed risk threshold proceed without trusted
+      // authorization. Operations above the threshold require a verified
+      // authorization capability to be elevated (Stage D/E).
+      if (policy.isOperationPermitted(operation)) {
+        // Within threshold: no trusted approval required.
+      } else if (policy.requiresTrustedApproval(operation)) {
+        // Above threshold: require verified authorization capability.
+        // Fail closed on missing verifier, missing capability, or failed
+        // verification.
+        if (!deps.trustedGitAuthorizationVerifier) {
+          throw createToolError(
+            ToolErrorCode.TOOL_PERMISSION_DENIED,
+            `Git operation '${operation}' requires trusted authorization but no verifier is configured.`,
+            {
+              toolName: 'git_inspect',
+              context: {
+                operation,
+                risk: policy.classify(operation),
+                allowedRisk: policy.allowedRisk,
+              },
+            }
+          );
+        }
+
+        const binding: GitAuthorizationBinding = {
+          operation,
+          options: validated.request.options,
+          workingDirectory: validated.request.workingDirectory,
+          workspaceId: validated.request.workspaceId,
+          trustedGitExecutable: deps.trustedGitExecutable,
+          contentHash: computeGitContentHash({
+            operation,
+            options: validated.request.options,
+            workingDirectory: validated.request.workingDirectory,
+            workspaceId: validated.request.workspaceId,
+            trustedGitExecutable: deps.trustedGitExecutable,
+          }),
+        };
+
+        const authorized = await deps.trustedGitAuthorizationVerifier.verify(
+          (request as { trustedGitAuthorization?: GitAuthorizationCapability | undefined })
+            .trustedGitAuthorization,
+          binding
+        );
+        if (!authorized) {
+          throw createToolError(
+            ToolErrorCode.TOOL_PERMISSION_DENIED,
+            `Git operation '${operation}' is not authorized by a trusted user decision.`,
+            {
+              toolName: 'git_inspect',
+              context: {
+                operation,
+                risk: policy.classify(operation),
+                allowedRisk: policy.allowedRisk,
+              },
+            }
+          );
+        }
+      } else {
+        // Unknown operation (should be unreachable after Stage B validation).
         throw createToolError(
           ToolErrorCode.TOOL_PERMISSION_DENIED,
           `Git operation '${operation}' is not permitted: its risk (${policy.classify(operation)}) exceeds the allowed threshold (${policy.allowedRisk}).`,

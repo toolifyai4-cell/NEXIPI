@@ -193,6 +193,16 @@ export class GitPermissionPolicy implements ToolPermissionPolicy {
   }
 
   /**
+   * Returns true when the operation's risk exceeds the allowed risk threshold.
+   * Such operations are denied by default but may be elevated through trusted
+   * authorization (Stage D/E). Read-only operations within the threshold do
+   * not require trusted approval.
+   */
+  requiresTrustedApproval(operation: GitOperation): boolean {
+    return RISK_RANK[this.classify(operation)] > RISK_RANK[this.allowedRisk];
+  }
+
+  /**
    * ToolPermissionPolicy: permits read-only, non-destructive inspection tools
    * and denies write/execute/external or destructive tools. Requires a
    * workspace identity when the tool declares `requiresWorkspace`.

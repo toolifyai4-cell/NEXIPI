@@ -30,3 +30,12 @@ export * from './git-parsing.js';
 export * from './git-adapter.js';
 export * from './git-permission-policy.js';
 export * from './git-tool-definition.js';
+
+/**
+ * Phase 12 Stage D — Git trusted authorization contracts.
+ *
+ * Git authorization capability, binding, and verifier seam for operations
+ * whose risk exceeds the Git permission policy's allowed threshold. Modeled
+ * on the terminal execution domain contracts.
+ */
+export * from './git-authorization.js';
