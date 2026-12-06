@@ -20,7 +20,7 @@
 
 import { spawn } from 'node:child_process';
 import { spawnControlledProcess, buildSanitizedEnvironment } from './process-adapter.js';
-import type { SpawnFunction, ProcessExecutionResult } from './process-adapter.js';
+import type { SpawnFunction, KillProcessTreeFunction, ProcessExecutionResult } from './process-adapter.js';
 import { resolveExecutable } from './executable-resolution.js';
 import type { ExecutableResolutionResult, ResolvedExecutable } from './executable-policy.js';
 import {
@@ -397,7 +397,7 @@ export class GitAdapter {
           maxOutputBytes: this.limits.maxOutputBytes,
           maxExecutionMs: this.limits.maxExecutionMs,
           terminationGraceMs: this.terminationGraceMs,
-          killTree: this.killTree,
+          ...(this.killTree !== undefined ? { killTree: this.killTree } : {}),
           windowsHide: true,
         },
         this.spawnFn
@@ -530,7 +530,7 @@ export class GitAdapter {
           maxOutputBytes: this.limits.maxOutputBytes,
           maxExecutionMs: this.limits.maxExecutionMs,
           terminationGraceMs: this.terminationGraceMs,
-          killTree: this.killTree,
+          ...(this.killTree !== undefined ? { killTree: this.killTree } : {}),
           windowsHide: true,
         },
         this.spawnFn
@@ -557,7 +557,7 @@ export class GitAdapter {
           maxOutputBytes: this.limits.maxOutputBytes,
           maxExecutionMs: this.limits.maxExecutionMs,
           terminationGraceMs: this.terminationGraceMs,
-          killTree: this.killTree,
+          ...(this.killTree !== undefined ? { killTree: this.killTree } : {}),
           windowsHide: true,
         },
         this.spawnFn
