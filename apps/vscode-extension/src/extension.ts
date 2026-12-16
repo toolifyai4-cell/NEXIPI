@@ -2044,14 +2044,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   }
 
   gGitTrustedAuthorizationVerifier = new GitTrustedAuthorizationVerifier({
-    trustedApprovalService: gTrustedApprovalService!,
-    approvals: gApprovalRepositoryPort!,
+    trustedApprovalService: gTrustedApprovalService,
+    approvals: gApprovalRepositoryPort,
     now: defaultNow,
     logger,
   });
   gGitApprovalOrchestrator = new GitApprovalOrchestrator({
-    trustedApprovalService: gTrustedApprovalService!,
-    approvals: gApprovalRepositoryPort!,
+    trustedApprovalService: gTrustedApprovalService,
+    approvals: gApprovalRepositoryPort,
     trustedDecisionProvider: new VSCodeTrustedDecisionProvider(),
     now: defaultNow,
     logger,
