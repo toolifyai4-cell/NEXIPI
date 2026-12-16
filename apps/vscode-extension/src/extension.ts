@@ -27,6 +27,10 @@ import {
   type ToolRegistry,
   ToolErrorCode,
   createToolError,
+  createGitInspectToolDefinition,
+  GitPermissionPolicy,
+  type TrustedGitAuthorizationVerifier,
+  resolveExecutable,
 } from '@nexipi/models/tools';
 import { ToolExecutor } from '@nexipi/models/tools';
 import { ToolExecutionService, type ToolExecutionServiceConfig } from '@nexipi/models/tools';
@@ -40,6 +44,10 @@ import {
   TerminalApprovalOrchestrator,
   TerminalTrustedAuthorizationVerifier,
 } from './tools/terminal/index.js';
+import { GitApprovalOrchestrator } from './tools/git/git-approval-orchestrator.js';
+import {
+  TrustedGitAuthorizationVerifier as GitTrustedAuthorizationVerifier,
+} from './tools/git/git-trusted-authorization-verifier.js';
 import {
   createReadFileToolDefinition,
   createListDirectoryToolDefinition,
@@ -106,6 +114,8 @@ let gApprovalController: ApprovalController | undefined;
 let gTerminalExecutionService: TerminalExecutionService | undefined;
 let gTerminalApprovalOrchestrator: TerminalApprovalOrchestrator | undefined;
 let gTerminalTrustedAuthorizationVerifier: TerminalTrustedAuthorizationVerifier | undefined;
+let gGitApprovalOrchestrator: GitApprovalOrchestrator | undefined;
+let gGitTrustedAuthorizationVerifier: TrustedGitAuthorizationVerifier | undefined;
 
 /**
  * Per-workspace editing services, bound to a single workspace identity each.
@@ -2006,6 +2016,69 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     postMessage: sidebarProvider.postMessage.bind(sidebarProvider),
   });
 
+  // --- Phase 12 Stage E: Git inspection tool registration ---
+  // Register git_inspect through the production composition root, reusing the
+  // existing Phase 10 trusted-approval service and Phase 11 trusted-decision
+  // provider. The Git permission policy uses the safe default allowedRisk:
+  // 'low'. The trusted Git executable is resolved by the host (never
+  // model-supplied); execution fails closed when it cannot be resolved. The
+  // native VS Code trusted decision provider is the sole approval authority;
+  // the model cannot supply, approve, elevate, or manufacture a capability.
+  let trustedGitExecutable = '';
+  try {
+    const resolution = await resolveExecutable('git', {
+      platform: terminalPlatform,
+      cwd: process.cwd(),
+    });
+    if (resolution.kind === 'resolved' && resolution.executable) {
+      trustedGitExecutable = resolution.executable.resolvedPath;
+    } else {
+      logger.warn('Git executable not resolvable; git_inspect will fail closed', {
+        reason: resolution.reason,
+      });
+    }
+  } catch (error) {
+    logger.warn('Git executable resolution failed; git_inspect will fail closed', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  gGitTrustedAuthorizationVerifier = new GitTrustedAuthorizationVerifier({
+    trustedApprovalService: gTrustedApprovalService!,
+    approvals: gApprovalRepositoryPort!,
+    now: defaultNow,
+    logger,
+  });
+  gGitApprovalOrchestrator = new GitApprovalOrchestrator({
+    trustedApprovalService: gTrustedApprovalService!,
+    approvals: gApprovalRepositoryPort!,
+    trustedDecisionProvider: new VSCodeTrustedDecisionProvider(),
+    now: defaultNow,
+    logger,
+  });
+
+  // Register git_inspect exactly once; duplicate names are rejected by the
+  // registry. Reachable through the same ToolRegistry / ToolExecutor /
+  // ToolExecutionService used by chat.
+  if (!toolRegistry.has('git_inspect')) {
+    toolRegistry.register(
+      createGitInspectToolDefinition({
+        trustedGitExecutable,
+        workspaceBoundaryValidator,
+        trustedGitAuthorizationVerifier: gGitTrustedAuthorizationVerifier,
+        gitPermissionPolicy: new GitPermissionPolicy({ allowedRisk: 'low' }),
+        authorizeGit: binding =>
+          gGitApprovalOrchestrator!.requestAuthorization(binding),
+        logger,
+      })
+    );
+  }
+
+  trackResource('gitTrustedAuthorizationVerifier', () => {
+    gGitTrustedAuthorizationVerifier = undefined;
+    gGitApprovalOrchestrator = undefined;
+  });
+
   const nexipiContext: NexiPiContext = {
     outputChannel,
     statusBarItem,
@@ -2187,6 +2260,8 @@ function disposeWorkspaceManagerAndCleanup(logger: Logger): void {
   }
   gToolRegistry = undefined;
   gToolExecutionService = undefined;
+  gGitTrustedAuthorizationVerifier = undefined;
+  gGitApprovalOrchestrator = undefined;
 
   // 7. Save the database to disk, then dispose persistence adapter.
   try {
@@ -2232,4 +2307,12 @@ function scheduleDeferredGlobalCleanup(logger: Logger): void {
       logger.error('Deferred global cleanup failed', { error: err.message });
     }
   })();
+}
+
+/**
+ * Returns the production ToolRegistry for diagnostics and testing. Returns
+ * undefined before activation or after deactivation.
+ */
+export function getToolRegistry(): ToolRegistry | undefined {
+  return gToolRegistry;
 }
