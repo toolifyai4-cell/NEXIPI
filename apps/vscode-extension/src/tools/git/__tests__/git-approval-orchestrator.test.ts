@@ -19,6 +19,8 @@ import type {
   ApprovalRepositoryPort,
   ApprovalRepositoryResult,
   CreateApprovalView,
+  ProposalRepositoryPort,
+  ProposalView,
   TrustedApprovalService,
   TrustedDecisionProvider,
   TrustedUserDecision,
@@ -70,14 +72,33 @@ function makeService(
   } as unknown as TrustedApprovalService;
 }
 
+function makeProposalCreation(): ProposalRepositoryPort {
+  const proposal: ProposalView = {
+    id: 'proposal-1',
+    proposalVersion: 1,
+    workspaceId: 'ws-1',
+    fileUri: 'git://inspect/proposal-1',
+    relativePath: '.git',
+    originalContentHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+    proposedContentHash: 'bound-content-hash',
+    proposedContent: '{}',
+    status: 'awaiting-approval',
+  };
+  return {
+    createProposal: vi.fn(async () => ({ proposal, error: null })),
+  } as unknown as ProposalRepositoryPort;
+}
+
 function makeOrchestrator(overrides: {
   provider?: TrustedDecisionProvider;
   approvals?: ApprovalRepositoryPort;
   service?: TrustedApprovalService;
+  proposalCreation?: ProposalRepositoryPort;
 } = {}): GitApprovalOrchestrator {
   return new GitApprovalOrchestrator({
     trustedDecisionProvider: overrides.provider ?? makeProvider(decision),
     approvals: overrides.approvals ?? makeApprovals({ error: null, approval: {} as never }),
+    proposalCreation: overrides.proposalCreation ?? makeProposalCreation(),
     trustedApprovalService: overrides.service ?? makeService(authorization),
   });
 }
@@ -104,6 +125,7 @@ describe('GitApprovalOrchestrator (host-controlled trust boundary)', () => {
     const orchestrator = new GitApprovalOrchestrator({
       trustedDecisionProvider: { establishUserDecision: establish } as unknown as TrustedDecisionProvider,
       approvals: makeApprovals({ error: null, approval: {} as never }),
+      proposalCreation: makeProposalCreation(),
       trustedApprovalService: makeService(authorization),
     });
     await orchestrator.requestAuthorization(binding);

@@ -71,6 +71,15 @@ export interface ProposalRepositoryPort {
     proposalId: string,
     proposalVersion: number
   ): Promise<{ proposal: ProposalView | null; error: Error | null }>;
+  /**
+   * Persist a proposal version that an approval decision can be bound to.
+   * Returns the created proposal view on success. The repository enforces the
+   * proposal content-hash binding; callers must supply a `proposedContentHash`
+   * that matches the content they intend to authorize.
+   */
+  createProposal(
+    input: CreateProposalInput
+  ): Promise<{ proposal: ProposalView | null; error: Error | null }>;
 }
 
 /**
@@ -158,15 +167,6 @@ export interface ApprovalRepositoryPort {
   ): Promise<ApprovalRepositoryListResult>;
   recordRevocation(approvalId: string): Promise<ApprovalRepositoryResult>;
   recordExpiration(approvalId: string): Promise<ApprovalRepositoryResult>;
-  /**
-   * Persist a proposal version that an approval decision can be bound to.
-   * Returns the created proposal view on success. The repository enforces the
-   * proposal content-hash binding; callers must supply a `proposedContentHash`
-   * that matches the content they intend to authorize.
-   */
-  createProposal(
-    input: CreateProposalInput
-  ): Promise<{ proposal: ProposalView | null; error: Error | null }>;
 }
 
 /**
