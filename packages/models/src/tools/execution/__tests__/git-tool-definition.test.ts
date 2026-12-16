@@ -26,7 +26,7 @@ import type { WorkspaceBoundaryValidator } from '../command-validation.js';
 import type { ToolExecutionContext } from '../../types.js';
 import { GitPermissionPolicy } from '../git-permission-policy.js';
 import type { Logger } from '@nexipi/core';
-
+import type { GitAuthorizationBinding, GitAuthorizationCapability, TrustedGitAuthorizationVerifier } from '../git-authorization.js';
 import { GitAdapter } from '../git-adapter.js';
 
 const trustedGitExecutable = '/usr/bin/git';
@@ -99,6 +99,124 @@ describe('createGitInspectToolDefinition registration shape', () => {
     );
     expect(mutating.success).toBe(false);
   });
+
+  it('input schema declares no trusted authorization field (host-controlled only)', () => {
+    const def = createGitInspectToolDefinition(baseDeps);
+    const shape = (def.inputSchema as unknown as { shape: Record<string, unknown> }).shape;
+    const keys = Object.keys(shape);
+    expect(keys).not.toContain('trustedGitAuthorization');
+  });
+});
+
+describe('host-controlled trusted authorization flow', () => {
+  const binding: GitAuthorizationBinding = {
+    operation: 'remote',
+    options: { kind: 'remote' },
+    workingDirectory: '/workspace/repo',
+    workspaceId: 'ws-1',
+    trustedGitExecutable: '/usr/bin/git',
+    contentHash: 'abc123',
+  };
+
+  function makeAuthorizingDef(
+    authorizeGit: (binding: GitAuthorizationBinding) => Promise<GitAuthorizationCapability | null>,
+    verifier: { verify: ReturnType<typeof vi.fn> }
+  ) {
+    return createGitInspectToolDefinition({
+      ...baseDeps,
+      trustedGitAuthorizationVerifier: verifier as TrustedGitAuthorizationVerifier,
+      authorizeGit,
+    });
+  }
+
+  const request = makeRequest({ operation: 'remote', options: { kind: 'remote' } });
+
+  it('denies when no authorizer is configured', async () => {
+    const def = createGitInspectToolDefinition(baseDeps);
+    await expect(def.execute(request, context)).rejects.toMatchObject({
+      code: 'TOOL_PERMISSION_DENIED',
+    });
+    expect(mockExecute).not.toHaveBeenCalled();
+  });
+
+  it('denies when authorizer returns null (rejection / dismissal / unavailable)', async () => {
+    const def = makeAuthorizingDef(
+      async () => null,
+      { verify: vi.fn(async () => true) }
+    );
+    await expect(def.execute(request, context)).rejects.toMatchObject({
+      code: 'TOOL_PERMISSION_DENIED',
+    });
+    expect(mockExecute).not.toHaveBeenCalled();
+  });
+
+  it('denies when no verifier is configured even if authorizer returns a capability', async () => {
+    const def = createGitInspectToolDefinition({
+      ...baseDeps,
+      authorizeGit: async () => ({
+        kind: 'git-authorization-capability',
+        capabilityId: 'cap-1',
+        boundContentHash: binding.contentHash,
+      }),
+    });
+    await expect(def.execute(request, context)).rejects.toMatchObject({
+      code: 'TOOL_PERMISSION_DENIED',
+    });
+    expect(mockExecute).not.toHaveBeenCalled();
+  });
+
+  it('denies when verifier rejects the capability', async () => {
+    const def = makeAuthorizingDef(
+      async () => ({
+        kind: 'git-authorization-capability',
+        capabilityId: 'cap-1',
+        boundContentHash: binding.contentHash,
+      }),
+      { verify: vi.fn(async () => false) }
+    );
+    await expect(def.execute(request, context)).rejects.toMatchObject({
+      code: 'TOOL_PERMISSION_DENIED',
+    });
+    expect(mockExecute).not.toHaveBeenCalled();
+  });
+
+  it('passes the exact binding to the authorizer and verifier, then executes', async () => {
+    const verify = vi.fn(async () => true);
+    const authorizeGit = vi.fn(async (b: GitAuthorizationBinding) => ({
+      kind: 'git-authorization-capability',
+      capabilityId: 'cap-1',
+      boundContentHash: b.contentHash,
+    }));
+    const def = makeAuthorizingDef(authorizeGit, { verify });
+
+    const result = await def.execute(request, context);
+
+    expect(mockExecute).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ kind: 'git-result', operation: 'status', data: null });
+    expect(authorizeGit).toHaveBeenCalledTimes(1);
+    expect(authorizeGit.mock.calls[0]![0]).toMatchObject({
+      operation: 'remote',
+      workingDirectory: '/workspace/repo',
+      workspaceId: 'ws-1',
+      trustedGitExecutable: '/usr/bin/git',
+      contentHash: binding.contentHash,
+    });
+    expect(verify).toHaveBeenCalledTimes(1);
+    expect(verify.mock.calls[0]![0].capabilityId).toBe('cap-1');
+    expect(verify.mock.calls[0]![1]).toMatchObject(binding);
+  });
+
+  it('does not call the adapter when the authorizer rejects', async () => {
+    const def = makeAuthorizingDef(
+      async () => null,
+      { verify: vi.fn(async () => true) }
+    );
+    await expect(def.execute(request, context)).rejects.toMatchObject({
+      code: 'TOOL_PERMISSION_DENIED',
+    });
+    expect(mockExecute).not.toHaveBeenCalled();
+  });
+});
 
   it('GitAdapter is constructed with host-controlled trusted executable and boundary validator', async () => {
     vi.clearAllMocks();
