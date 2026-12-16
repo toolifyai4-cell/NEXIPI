@@ -28,6 +28,7 @@ import { GitPermissionPolicy } from '../git-permission-policy.js';
 import type { Logger } from '@nexipi/core';
 import type { GitAuthorizationBinding, GitAuthorizationCapability, TrustedGitAuthorizationVerifier } from '../git-authorization.js';
 import { GitAdapter } from '../git-adapter.js';
+import { computeGitContentHash } from '../git-authorization.js';
 
 const trustedGitExecutable = '/usr/bin/git';
 const mockBoundaryValidator: WorkspaceBoundaryValidator = {
@@ -109,13 +110,25 @@ describe('createGitInspectToolDefinition registration shape', () => {
 });
 
 describe('host-controlled trusted authorization flow', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBoundaryValidator.validate.mockReset();
+    mockBoundaryValidator.validate.mockResolvedValue(undefined);
+  });
+
   const binding: GitAuthorizationBinding = {
     operation: 'remote',
-    options: { kind: 'remote' },
+    options: { kind: 'remote', verbose: false },
     workingDirectory: '/workspace/repo',
     workspaceId: 'ws-1',
     trustedGitExecutable: '/usr/bin/git',
-    contentHash: 'abc123',
+    contentHash: computeGitContentHash({
+      operation: 'remote',
+      options: { kind: 'remote', verbose: false },
+      workingDirectory: '/workspace/repo',
+      workspaceId: 'ws-1',
+      trustedGitExecutable: '/usr/bin/git',
+    }),
   };
 
   function makeAuthorizingDef(
@@ -216,7 +229,6 @@ describe('host-controlled trusted authorization flow', () => {
     });
     expect(mockExecute).not.toHaveBeenCalled();
   });
-});
 
   it('GitAdapter is constructed with host-controlled trusted executable and boundary validator', async () => {
     vi.clearAllMocks();

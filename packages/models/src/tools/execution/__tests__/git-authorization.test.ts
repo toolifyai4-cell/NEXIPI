@@ -14,14 +14,16 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-let mockExecute = vi.fn(async (validated: unknown) => ({
-  kind: 'git-result' as const,
-  operation: (validated as { request?: { operation?: string } })?.request?.operation ?? 'unknown',
-  data: null,
-}));
+const mockExecuteRef = {
+  current: vi.fn(async (validated: unknown) => ({
+    kind: 'git-result' as const,
+    operation: (validated as { request?: { operation?: string } })?.request?.operation ?? 'unknown',
+    data: null,
+  })),
+});
 
 vi.mock('../git-adapter.js', () => ({
-  GitAdapter: vi.fn().mockImplementation(() => ({ execute: mockExecute })),
+  GitAdapter: vi.fn().mockImplementation(() => ({ execute: mockExecuteRef.current })),
 }));
 
 import { createGitInspectToolDefinition, type GitInspectToolDependencies } from '../git-tool-definition.js';
@@ -99,7 +101,11 @@ function makeDef(overrides: Partial<GitInspectToolDependencies> = {}) {
 
 describe('createGitInspectToolDefinition trusted authorization (host-controlled)', () => {
   beforeEach(() => {
-    mockExecute.mockClear();
+    mockExecuteRef.current = vi.fn(async (validated: unknown) => ({
+      kind: 'git-result' as const,
+      operation: (validated as { request?: { operation?: string } })?.request?.operation ?? 'unknown',
+      data: null,
+    }));
     mockBoundaryValidator.validate.mockReset();
     mockBoundaryValidator.validate.mockResolvedValue(undefined);
   });
@@ -116,7 +122,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
         context
       );
       expect(result).toEqual({ kind: 'git-result', operation: 'status', data: null });
-      expect(mockExecute).toHaveBeenCalledTimes(1);
+      expect(mockExecuteRef.current).toHaveBeenCalledTimes(1);
     });
 
     it('does not require trusted authorization when allowedRisk covers the operation', async () => {
@@ -128,7 +134,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
         context
       );
       expect(result.kind).toBe('git-result');
-      expect(mockExecute).toHaveBeenCalledTimes(1);
+      expect(mockExecuteRef.current).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -140,7 +146,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       await expect(def.execute(request, context)).rejects.toMatchObject({
         code: 'TOOL_PERMISSION_DENIED',
       });
-      expect(mockExecute).not.toHaveBeenCalled();
+      expect(mockExecuteRef.current).not.toHaveBeenCalled();
     });
 
     it('denies when no verifier is configured', async () => {
@@ -150,7 +156,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       await expect(def.execute(request, context)).rejects.toMatchObject({
         code: 'TOOL_PERMISSION_DENIED',
       });
-      expect(mockExecute).not.toHaveBeenCalled();
+      expect(mockExecuteRef.current).not.toHaveBeenCalled();
     });
 
     it('denies when authorizer returns null (rejection / dismissal / unavailable)', async () => {
@@ -161,7 +167,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       await expect(def.execute(request, context)).rejects.toMatchObject({
         code: 'TOOL_PERMISSION_DENIED',
       });
-      expect(mockExecute).not.toHaveBeenCalled();
+      expect(mockExecuteRef.current).not.toHaveBeenCalled();
     });
 
     it('denies when verifier rejects the capability', async () => {
@@ -172,7 +178,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       await expect(def.execute(request, context)).rejects.toMatchObject({
         code: 'TOOL_PERMISSION_DENIED',
       });
-      expect(mockExecute).not.toHaveBeenCalled();
+      expect(mockExecuteRef.current).not.toHaveBeenCalled();
     });
 
     it('denies a plain-object / forged capability via the verifier kind check', async () => {
@@ -189,7 +195,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
         code: 'TOOL_PERMISSION_DENIED',
       });
       expect(verify).toHaveBeenCalledTimes(1);
-      expect(mockExecute).not.toHaveBeenCalled();
+      expect(mockExecuteRef.current).not.toHaveBeenCalled();
     });
 
     it('denies when the verifier reports a binding mismatch', async () => {
@@ -211,7 +217,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
           context
         )
       ).rejects.toMatchObject({ code: 'TOOL_PERMISSION_DENIED' });
-      expect(mockExecute).not.toHaveBeenCalled();
+      expect(mockExecuteRef.current).not.toHaveBeenCalled();
     });
 
     it('denies an expired capability', async () => {
@@ -226,7 +232,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       await expect(def.execute(request, context)).rejects.toMatchObject({
         code: 'TOOL_PERMISSION_DENIED',
       });
-      expect(mockExecute).not.toHaveBeenCalled();
+      expect(mockExecuteRef.current).not.toHaveBeenCalled();
     });
 
     it('denies a reused single-use capability', async () => {
@@ -247,7 +253,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       await expect(def.execute(request, context)).rejects.toMatchObject({
         code: 'TOOL_PERMISSION_DENIED',
       });
-      expect(mockExecute).toHaveBeenCalledTimes(1);
+      expect(mockExecuteRef.current).toHaveBeenCalledTimes(1);
     });
 
     it('permits a valid, non-expired, single-use capability', async () => {
@@ -259,7 +265,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       });
       const result = await def.execute(request, context);
       expect(result).toEqual({ kind: 'git-result', operation: 'remote', data: null });
-      expect(mockExecute).toHaveBeenCalledTimes(1);
+      expect(mockExecuteRef.current).toHaveBeenCalledTimes(1);
       expect(verify).toHaveBeenCalledTimes(1);
     });
 
@@ -288,7 +294,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       await expect(def.execute(request, context)).rejects.toMatchObject({
         code: 'TOOL_PERMISSION_DENIED',
       });
-      expect(mockExecute).not.toHaveBeenCalled();
+      expect(mockExecuteRef.current).not.toHaveBeenCalled();
     });
 
     it('authorizeGit receives the exact binding, not model-supplied trust data', async () => {
