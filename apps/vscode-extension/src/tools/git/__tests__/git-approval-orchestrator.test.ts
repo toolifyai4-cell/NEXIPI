@@ -156,6 +156,7 @@ describe('GitApprovalOrchestrator (host-controlled trust boundary)', () => {
         }),
       } as unknown as TrustedDecisionProvider,
       approvals: makeApprovals({ error: null, approval: {} as never }),
+      proposalCreation: makeProposalCreation(),
       trustedApprovalService: makeService(authorization),
     });
     await expect(orchestrator.requestAuthorization(binding)).rejects.toThrow('provider unavailable');
@@ -180,6 +181,7 @@ describe('GitApprovalOrchestrator (host-controlled trust boundary)', () => {
       approvals: {
         createApproval,
       } as unknown as ApprovalRepositoryPort,
+      proposalCreation: makeProposalCreation(),
       trustedApprovalService: makeService(authorization),
     });
     await orchestrator.requestAuthorization(binding);

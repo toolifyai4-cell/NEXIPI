@@ -40,7 +40,7 @@ import {
 import {
   ProposalRepositoryAdapter,
   ApprovalRepositoryAdapter,
-} from '../persistence-repository-adapters.js';
+} from '../../editing/persistence-repository-adapters.js';
 import { GitApprovalOrchestrator } from '../git-approval-orchestrator.js';
 import { GitTrustedAuthorizationVerifier } from '../git-trusted-authorization-verifier.js';
 import { createNoopLogger } from '@nexipi/core';
