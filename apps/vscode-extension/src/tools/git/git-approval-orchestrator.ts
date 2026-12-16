@@ -32,7 +32,6 @@ import {
 import type {
   ApprovalRepositoryPort,
   CreateApprovalView,
-  CreateProposalInput,
   ProposalRepositoryPort,
   TrustedApprovalService,
   TrustedDecisionProvider,

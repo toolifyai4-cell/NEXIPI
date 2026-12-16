@@ -23,6 +23,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import {
   PersistenceFoundation,
   SqlJsProposalRepository,
@@ -42,20 +44,21 @@ import {
   ApprovalRepositoryAdapter,
 } from '../../editing/persistence-repository-adapters.js';
 import { GitApprovalOrchestrator } from '../git-approval-orchestrator.js';
-import { GitTrustedAuthorizationVerifier } from '../git-trusted-authorization-verifier.js';
+import { TrustedGitAuthorizationVerifier } from '../git-trusted-authorization-verifier.js';
 import { createNoopLogger } from '@nexipi/core';
 import type { Logger } from '@nexipi/core';
 import type {
   GitAuthorizationBinding,
   GitAuthorizationCapability,
-  computeGitContentHash,
   GitOperationOptions,
 } from '@nexipi/models/tools';
+import { computeGitContentHash } from '@nexipi/models/tools';
 
 const NOW = 1_700_000_000_000;
 const WORKSPACE_ID = 'ws-1';
 const WORKING_DIRECTORY = '/workspace/repo';
 const TRUSTED_GIT_EXECUTABLE = '/usr/bin/git';
+const APPROVAL_ID = '550e8400-e29b-41d4-a716-446655440000';
 const logger = createNoopLogger();
 
 function makeBinding(overrides: {
@@ -134,8 +137,8 @@ interface Harness {
   dispose: () => Promise<void>;
 }
 
-async function createHarness(overrides: { now?: () => number } = {}): Promise<Harness> {
-  const foundation = new PersistenceFoundation();
+async function createHarness(overrides: { now?: () => number; dbPath?: string } = {}): Promise<Harness> {
+  const foundation = new PersistenceFoundation({ dbPath: overrides.dbPath });
   await foundation.init();
   const db = foundation.getRawDatabase() as SQLDatabase;
   const proposalRepo = new SqlJsProposalRepository(db);
@@ -149,7 +152,7 @@ async function createHarness(overrides: { now?: () => number } = {}): Promise<Ha
     approvals: approvalPort,
     trustedDecisionProvider: gate.provider,
     now,
-    createApprovalId: () => 'git-approval-1',
+    createApprovalId: () => APPROVAL_ID,
   });
   const orchestrator = new GitApprovalOrchestrator({
     trustedApprovalService: service,
@@ -157,9 +160,10 @@ async function createHarness(overrides: { now?: () => number } = {}): Promise<Ha
     proposalCreation: proposalPort,
     trustedDecisionProvider: gate.provider,
     now,
+    createApprovalId: () => APPROVAL_ID,
     logger,
   });
-  const verifier = new GitTrustedAuthorizationVerifier({
+  const verifier = new TrustedGitAuthorizationVerifier({
     trustedApprovalService: service,
     approvals: approvalPort,
     now,
@@ -207,23 +211,23 @@ describe('Git trusted-approval workflow (real SQLite)', () => {
 
       expect(capability).toEqual({
         kind: 'git-authorization-capability',
-        capabilityId: 'git-approval-1',
+        capabilityId: APPROVAL_ID,
         boundContentHash: binding.contentHash,
         expiresAt: undefined,
       });
 
       // The proposal version record exists and its content hash matches the binding.
-      const proposal = await h.proposalRepo.getProposal('git-approval-1', 1);
+      const proposal = await h.proposalRepo.getProposal(APPROVAL_ID, 1);
       expect(proposal.error).toBeNull();
       expect(proposal.proposal).not.toBeNull();
       expect(proposal.proposal!.proposedContentHash).toBe(binding.contentHash);
       expect(proposal.proposal!.status).toBe('awaiting-approval');
 
       // The approval record exists and its content hash matches the proposal and binding.
-      const approval = await h.approvalRepo.getApproval('git-approval-1');
+      const approval = await h.approvalRepo.getApproval(APPROVAL_ID);
       expect(approval.error).toBeNull();
       expect(approval.approval).not.toBeNull();
-      expect(approval.approval!.proposalId).toBe('git-approval-1');
+      expect(approval.approval!.proposalId).toBe(APPROVAL_ID);
       expect(approval.approval!.proposalVersion).toBe(1);
       expect(approval.approval!.approvedContentHash).toBe(binding.contentHash);
       expect(approval.approval!.lifecycleState).toBe('approved');
@@ -256,7 +260,7 @@ describe('Git trusted-approval workflow (real SQLite)', () => {
       expect(second).toBe(false);
 
       // The approval is durably revoked in the repository.
-      const approval = await h.approvalRepo.getApproval('git-approval-1');
+      const approval = await h.approvalRepo.getApproval(APPROVAL_ID);
       expect(approval.approval!.lifecycleState).toBe('revoked');
     } finally {
       await h.dispose();
@@ -264,53 +268,83 @@ describe('Git trusted-approval workflow (real SQLite)', () => {
   });
 
   it('keeps the capability consumed after the database is closed and reopened', async () => {
-    const h = await createHarness();
+    const dbPath = join(tmpdir(), `nexipi-git-close-reopen-${String(Date.now())}-${String(Math.random())}.db`);
+    const foundation1 = new PersistenceFoundation({ dbPath });
+    await foundation1.init();
+    const db1 = foundation1.getRawDatabase() as SQLDatabase;
+    const proposalRepo1 = new SqlJsProposalRepository(db1);
+    const approvalRepo1 = new SqlJsApprovalRepository(db1);
+    const proposalPort1 = new ProposalRepositoryAdapter(proposalRepo1);
+    const approvalPort1 = new ApprovalRepositoryAdapter(approvalRepo1);
+    const gate1 = makeControllableProvider();
+    const service1 = createTrustedApprovalService({
+      proposals: proposalPort1,
+      approvals: approvalPort1,
+      trustedDecisionProvider: gate1.provider,
+      now: () => NOW,
+      createApprovalId: () => APPROVAL_ID,
+    });
+    const orchestrator1 = new GitApprovalOrchestrator({
+      trustedApprovalService: service1,
+      approvals: approvalPort1,
+      proposalCreation: proposalPort1,
+      trustedDecisionProvider: gate1.provider,
+      now: () => NOW,
+      createApprovalId: () => APPROVAL_ID,
+      logger,
+    });
+    const verifier1 = new TrustedGitAuthorizationVerifier({
+      trustedApprovalService: service1,
+      approvals: approvalPort1,
+      now: () => NOW,
+      logger,
+    });
+
+    const binding = makeBinding();
+    const capability = await authorize(orchestrator1, gate1, binding);
+    expect(capability).not.toBeNull();
+    expect((await approvalRepo1.getApproval(APPROVAL_ID)).approval).not.toBeNull();
+    expect((await proposalRepo1.getProposal(APPROVAL_ID, 1)).proposal).not.toBeNull();
+
+    // Consume the capability (durable revocation).
+    const first = await verifier1.verify(capability!, binding);
+    expect(first).toBe(true);
+
+    // Persist to disk, close, then reopen from the same file.
+    await foundation1.save();
+    await foundation1.close();
+
+    const foundation2 = new PersistenceFoundation({ dbPath });
+    await foundation2.init();
     try {
-      const binding = makeBinding();
-      const capability = await authorize(h.orchestrator, h.provider, binding);
+      const db2 = foundation2.getRawDatabase() as SQLDatabase;
+      const proposalRepo2 = new SqlJsProposalRepository(db2);
+      const approvalRepo2 = new SqlJsApprovalRepository(db2);
+      const proposalPort2 = new ProposalRepositoryAdapter(proposalRepo2);
+      const approvalPort2 = new ApprovalRepositoryAdapter(approvalRepo2);
+      const service2 = createTrustedApprovalService({
+        proposals: proposalPort2,
+        approvals: approvalPort2,
+        trustedDecisionProvider: gate1.provider,
+        now: () => NOW,
+        createApprovalId: () => APPROVAL_ID,
+      });
+      const verifier2 = new TrustedGitAuthorizationVerifier({
+        trustedApprovalService: service2,
+        approvals: approvalPort2,
+        now: () => NOW,
+        logger,
+      });
 
-      // Consume the capability (durable revocation).
-      const first = await h.verifier.verify(capability!, binding);
-      expect(first).toBe(true);
+      // The capability is still rejected after reopen (durable revocation).
+      const afterReopen = await verifier2.verify(capability!, binding);
+      expect(afterReopen).toBe(false);
 
-      // Close and reopen the database.
-      await h.foundation.save();
-      await h.foundation.close();
-
-      const foundation2 = new PersistenceFoundation();
-      await foundation2.init();
-      try {
-        const db2 = foundation2.getRawDatabase() as SQLDatabase;
-        const proposalRepo2 = new SqlJsProposalRepository(db2);
-        const approvalRepo2 = new SqlJsApprovalRepository(db2);
-        const proposalPort2 = new ProposalRepositoryAdapter(proposalRepo2);
-        const approvalPort2 = new ApprovalRepositoryAdapter(approvalRepo2);
-        const service2 = createTrustedApprovalService({
-          proposals: proposalPort2,
-          approvals: approvalPort2,
-          trustedDecisionProvider: h.provider.provider,
-          now: () => NOW,
-          createApprovalId: () => 'git-approval-1',
-        });
-        const verifier2 = new GitTrustedAuthorizationVerifier({
-          trustedApprovalService: service2,
-          approvals: approvalPort2,
-          now: () => NOW,
-          logger,
-        });
-
-        // The capability is still rejected after reopen (durable revocation).
-        const afterReopen = await verifier2.verify(capability!, binding);
-        expect(afterReopen).toBe(false);
-
-        // The approval remains revoked across reopen.
-        const approval = await approvalRepo2.getApproval('git-approval-1');
-        expect(approval.approval!.lifecycleState).toBe('revoked');
-      } finally {
-        foundation2.close();
-      }
+      // The approval remains revoked across reopen.
+      const approval = await approvalRepo2.getApproval(APPROVAL_ID);
+      expect(approval.approval!.lifecycleState).toBe('revoked');
     } finally {
-      await h.dispose();
+      foundation2.close();
     }
   });
 
@@ -351,7 +385,17 @@ describe('Git trusted-approval workflow (real SQLite)', () => {
       ] as const;
 
       for (const override of fields) {
-        const altered = { ...binding, ...override };
+        const altered = {
+          ...binding,
+          ...override,
+          contentHash: computeGitContentHash({
+            operation: { ...binding, ...override }.operation,
+            options: { ...binding, ...override }.options,
+            workingDirectory: { ...binding, ...override }.workingDirectory,
+            workspaceId: { ...binding, ...override }.workspaceId,
+            trustedGitExecutable: { ...binding, ...override }.trustedGitExecutable,
+          }),
+        };
         // Changing any field changes the canonical content hash.
         expect(altered.contentHash).not.toBe(binding.contentHash);
         const result = await h.verifier.verify(capability!, altered);
@@ -376,7 +420,7 @@ describe('Git trusted-approval workflow (real SQLite)', () => {
       expect(capability).toBeNull();
 
       // No approval record was persisted.
-      const approval = await h.approvalRepo.getApproval('git-approval-1');
+      const approval = await h.approvalRepo.getApproval(APPROVAL_ID);
       expect(approval.approval).toBeNull();
       expect(approval.error).toBeNull();
     } finally {
@@ -393,7 +437,7 @@ describe('Git trusted-approval workflow (real SQLite)', () => {
       const capability = await promise;
       expect(capability).toBeNull();
 
-      const approval = await h.approvalRepo.getApproval('git-approval-1');
+      const approval = await h.approvalRepo.getApproval(APPROVAL_ID);
       expect(approval.approval).toBeNull();
     } finally {
       await h.dispose();
@@ -413,7 +457,7 @@ describe('Git trusted-approval workflow (real SQLite)', () => {
       expect(capability).toBeNull();
 
       // No approval was persisted (fail closed, nothing authorized).
-      const approval = await h.approvalRepo.getApproval('git-approval-1');
+      const approval = await h.approvalRepo.getApproval(APPROVAL_ID);
       expect(approval.approval).toBeNull();
     } finally {
       // foundation already closed; dispose is a no-op-safe close.
@@ -473,7 +517,7 @@ describe('Git trusted-approval workflow (real SQLite)', () => {
 
       await expect(orchestrator.requestAuthorization(binding)).rejects.toThrow('provider unavailable');
 
-      const approval = await h.approvalRepo.getApproval('git-approval-1');
+      const approval = await h.approvalRepo.getApproval(APPROVAL_ID);
       expect(approval.approval).toBeNull();
     } finally {
       await h.dispose();
@@ -486,8 +530,8 @@ describe('Git trusted-approval workflow (real SQLite)', () => {
       const binding = makeBinding();
       const capability = await authorize(h.orchestrator, h.provider, binding);
 
-      const proposal = await h.proposalRepo.getProposal('git-approval-1', 1);
-      const approval = await h.approvalRepo.getApproval('git-approval-1');
+      const proposal = await h.proposalRepo.getProposal(APPROVAL_ID, 1);
+      const approval = await h.approvalRepo.getApproval(APPROVAL_ID);
 
       expect(binding.contentHash).toBe(proposal.proposal!.proposedContentHash);
       expect(proposal.proposal!.proposedContentHash).toBe(approval.approval!.approvedContentHash);
