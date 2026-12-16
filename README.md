@@ -40,18 +40,20 @@
 
 ## ✨ Features
 
-| Feature | Description |
-|---------|-------------|
-| 🤖 **AI-Powered Coding** | Intelligent code generation, refactoring, and analysis using LLMs |
-| 🔌 **Extensible Architecture** | Plugin-based design with clean separation of concerns |
-| 📦 **Monorepo Structure** | Managed with Turborepo for fast, incremental builds |
-| 🎯 **TypeScript-First** | Strict typing across all packages with Zod validation |
-| 🧪 **Comprehensive Testing** | Unit, integration, and E2E tests with Vitest |
-| 🔧 **VS Code Native** | Deep integration with VS Code APIs and UI |
-| 💾 **Persistence Layer** | SQLite-backed conversation and state management |
-| 🎨 **React UI** | Modern, accessible webview-based interface |
-| ⚡ **Streaming Support** | Real-time token streaming for responsive UX |
-| 🛡️ **Secure by Default** | Credential management and input sanitization |
+| Feature                        | Description                                                                  |
+| ------------------------------ | ---------------------------------------------------------------------------- |
+| 🤖 **AI-Powered Coding**       | Intelligent code generation, refactoring, and analysis using LLMs            |
+| 🔌 **Extensible Architecture** | Plugin-based design with clean separation of concerns                        |
+| 📦 **Monorepo Structure**      | Managed with Turborepo for fast, incremental builds                          |
+| 🎯 **TypeScript-First**        | Strict typing across all packages with Zod validation                        |
+| 🧪 **Comprehensive Testing**   | Unit, integration, and E2E tests with Vitest                                 |
+| 🔧 **VS Code Native**          | Deep integration with VS Code APIs and UI                                    |
+| 💾 **Persistence Layer**       | SQLite-backed conversation and state management                              |
+| 🎨 **React UI**                | Modern, accessible webview-based interface                                   |
+| ⚡ **Streaming Support**       | Real-time token streaming for responsive UX                                  |
+| 🛡️ **Secure by Default**       | Credential management and input sanitization                                 |
+| 🔐 **Trusted Editing**         | Propose/apply edits with user approval workflow and authorization boundaries |
+| 🖥️ **Terminal Execution**      | Run terminal commands through a trusted approval workflow                    |
 
 ---
 
@@ -62,11 +64,11 @@ nexipi/
 ├── 📱 apps/
 │   └── vscode-extension/          # VS Code extension host & entry point
 ├── 📦 packages/
-│   ├── core/                      # Core agent logic, LLM orchestration, tool execution
-│   ├── shared/                    # Shared types, utilities, constants, streaming helpers
-│   ├── models/                    # Chat models, credentials, model registry, streaming
+│   ├── core/                      # Core agent runtime, LLM orchestration, tool execution engine
+│   ├── shared/                    # Shared TypeScript types, utilities, constants, streaming helpers
+│   ├── models/                    # Chat models, credentials, model registry, streaming, tool execution
 │   ├── persistence/               # SQLite persistence, repositories, conversation storage
-│   ├── workspace/                 # Workspace discovery, project analysis, monorepo detection
+│   ├── workspace/                 # Workspace discovery, analysis, editing, ranking, tools
 │   └── ui/                        # React-based webview UI components & hooks
 └── ⚙️  Root config (turbo, eslint, prettier, typescript)
 ```
@@ -81,7 +83,7 @@ graph TD
     A --> E[@nexipi/shared]
     A --> F[@nexipi/ui]
     A --> G[@nexipi/workspace]
-    
+
     B --> E
     C --> B
     C --> D
@@ -92,17 +94,43 @@ graph TD
     F --> E
 ```
 
+### Package Detail
+
+**`packages/core`** — `src/` contains `engine.ts` (agent execution engine), `tasks.ts` (task queue & concurrency), `events.ts` (event emitter system), `config.ts` (configuration management), `sanitize.ts` (input sanitization), `logger.ts` (structured logging), `errors.ts` (error classes), `version.ts` (version info). Tests colocated as `*.test.ts`.
+
+**`packages/shared`** — `src/` contains `types.ts` (core type definitions), `constants.ts` (application constants), `streaming.ts` (streaming utilities), `chat.ts` (chat-related types).
+
+**`packages/models`** — `src/` contains `registry.ts` (model provider registry), `chat.ts` (chat completion logic), `credentials.ts` (credential management), `persistence-adapter.ts`, `streaming.ts` (streaming implementation), `errors.ts`, `types.ts`. Exposes a `tools` subpath with `executor.ts`, `registry.ts`, `schemas.ts`, `service.ts`, `types.ts`, `execution/`.
+
+**`packages/persistence`** — `src/` contains `PersistenceService.ts`, `PersistenceServiceWrapper.ts`, `repositories.ts`, `port.ts` (port interface), plus repository implementations for conversations, messages, proposals, approvals, and integrity checks. Tests and an integration test colocated.
+
+**`packages/workspace`** — `src/` contains:
+
+- `analysis/` — project analyzer, manifest registry, monorepo detector, monorepo package expander
+- `discovery/` — workspace discovery, workspace provider, file discovery, file metadata
+- `editing/` — approval lifecycle, contracts, diff, writable file system, trusted approval service
+- `events/` — workspace events
+- `ignore/` — ignore engine
+- `orchestration/` — workspace scan orchestrator
+- `ranking/` — context budget, context selector, relevance ranker, relevance signals, task classifier
+- `tools/` — searcher, reader, lister, path security, syntax-aware finder, lexical finder, regex engine, schemas, contracts, adapters
+- `index.ts`, `types.ts`
+
+**`packages/ui`** — `src/` contains `main.tsx`, `App.tsx`, components (`ApprovalPanel`, `ChatArea`, `Composer`, `Header`, `StatusIndicator`, `WelcomeScreen`), `hooks/` (`useChat`), `styles/`, `types/`.
+
+**`apps/vscode-extension`** — `src/` contains `extension.ts` (extension entry point, tool registration, workspace adapter management), `logger.ts`, `test-setup.ts`, `test-utils/`, `tools/` (terminal, editing), `workspace/` (workspace manager, VS Code providers). `resources/nexipi-icon.svg`, `scripts/copy-wasm.mjs`.
+
 ---
 
 ## 🚀 Quick Start
 
 ### Prerequisites
 
-| Tool | Version | Install |
-|------|---------|---------|
-| **Node.js** | ≥ 18.0.0 | [nodejs.org](https://nodejs.org/) |
-| **pnpm** | ≥ 8.10.0 | `npm install -g pnpm` |
-| **Git** | Latest | [git-scm.com](https://git-scm.com/) |
+| Tool        | Version  | Install                                                 |
+| ----------- | -------- | ------------------------------------------------------- |
+| **Node.js** | ≥ 18.0.0 | [nodejs.org](https://nodejs.org/)                       |
+| **pnpm**    | ≥ 8.10.0 | `npm install -g pnpm`                                   |
+| **Git**     | Latest   | [git-scm.com](https://git-scm.com/)                     |
 | **VS Code** | ≥ 1.85.0 | [code.visualstudio.com](https://code.visualstudio.com/) |
 
 ### Installation
@@ -132,19 +160,19 @@ code .
 
 ### Core Packages
 
-| Package | Version | Description | Key Features |
-|---------|---------|-------------|--------------|
-| **[@nexipi/core](./packages/core)** | `0.0.1` | Core agent runtime, LLM orchestration, tool execution engine | Task queue, concurrency control, event system, sanitization |
-| **[@nexipi/shared](./packages/shared)** | `0.0.1` | Shared TypeScript types, utilities, constants, streaming helpers | Zod schemas, type guards, streaming utilities, chat types |
-| **[@nexipi/models](./packages/models)** | `0.0.1` | Model registry, chat completions, credentials management | Multi-provider support, streaming, persistence integration |
-| **[@nexipi/persistence](./packages/persistence)** | `0.0.1` | SQLite-backed persistence layer with repository pattern | Conversations, messages, integrity checks, migrations |
-| **[@nexipi/workspace](./packages/workspace)** | `0.0.1` | Workspace discovery, project analysis, monorepo detection | Manifest registry, project analyzer, workspace provider |
-| **[@nexipi/ui](./packages/ui)** | `0.0.1` | React-based webview UI components and hooks | Composer, chat area, status indicator, welcome screen |
+| Package                                           | Version | Description                                                              | Key Features                                                                            |
+| ------------------------------------------------- | ------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| **[@nexipi/core](./packages/core)**               | `0.0.1` | Core agent runtime, LLM orchestration, tool execution engine             | Task queue, concurrency control, event system, sanitization                             |
+| **[@nexipi/shared](./packages/shared)**           | `0.0.1` | Shared TypeScript types, utilities, constants, streaming helpers         | Zod schemas, type guards, streaming utilities, chat types                               |
+| **[@nexipi/models](./packages/models)**           | `0.0.1` | Model registry, chat completions, credentials management, tool execution | Multi-provider support, streaming, persistence integration, tool executor               |
+| **[@nexipi/persistence](./packages/persistence)** | `0.0.1` | SQLite-backed persistence layer with repository pattern                  | Conversations, messages, proposals, approvals, integrity checks, migrations             |
+| **[@nexipi/workspace](./packages/workspace)**     | `0.0.1` | Workspace discovery, analysis, editing, ranking, tools                   | Manifest registry, project analyzer, monorepo detection, ignore engine, trusted editing |
+| **[@nexipi/ui](./packages/ui)**                   | `0.0.1` | React-based webview UI components and hooks                              | Composer, chat area, status indicator, welcome screen, approval panel                   |
 
 ### Applications
 
-| App | Version | Description |
-|-----|---------|-------------|
+| App                                             | Version | Description                                                   |
+| ----------------------------------------------- | ------- | ------------------------------------------------------------- |
 | **[vscode-extension](./apps/vscode-extension)** | `0.0.1` | VS Code extension entry point, commands, views, configuration |
 
 ---
@@ -219,10 +247,10 @@ Configure NexiPi through VS Code settings (`settings.json`):
 }
 ```
 
-| Setting | Type | Default | Description |
-|---------|------|---------|-------------|
-| `nexipi.enabled` | `boolean` | `true` | Enable/disable the extension |
-| `nexipi.logLevel` | `"debug" \| "info" \| "warn" \| "error"` | `"info"` | Output channel verbosity |
+| Setting           | Type                                     | Default  | Description                  |
+| ----------------- | ---------------------------------------- | -------- | ---------------------------- |
+| `nexipi.enabled`  | `boolean`                                | `true`   | Enable/disable the extension |
+| `nexipi.logLevel` | `"debug" \| "info" \| "warn" \| "error"` | `"info"` | Output channel verbosity     |
 
 ### Environment Variables
 
@@ -241,12 +269,12 @@ ANTHROPIC_BASE_URL=https://api.anthropic.com
 
 ### Extension Commands
 
-| Command | Title | Keybinding |
-|---------|-------|------------|
-| `nexipi.start` | NexiPi: Start | — |
-| `nexipi.showOutput` | NexiPi: Show Output | — |
-| `nexipi.showInformation` | NexiPi: Show Information | — |
-| `nexipi.focusSidebar` | NexiPi: Focus Sidebar | — |
+| Command                  | Title                    | Keybinding |
+| ------------------------ | ------------------------ | ---------- |
+| `nexipi.start`           | NexiPi: Start            | —          |
+| `nexipi.showOutput`      | NexiPi: Show Output      | —          |
+| `nexipi.showInformation` | NexiPi: Show Information | —          |
+| `nexipi.focusSidebar`    | NexiPi: Focus Sidebar    | —          |
 
 Access via Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
 
@@ -254,10 +282,12 @@ Access via Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
 
 ## 🧪 Testing Strategy
 
+Tests are colocated with source in each package (`packages/*/src/**/*.test.ts` and `packages/ui/src/**/*.test.tsx`), and E2E extension tests live in `apps/vscode-extension/src/extension.test.ts`. There is no separate root `tests/` directory.
+
 ```
-├── Unit Tests           # Vitest, per-package (packages/*/src/**/*.test.ts)
-├── Integration Tests    # Cross-package (packages/*/src/**/*.integration.test.ts)
-├── E2E Tests            # VS Code extension (apps/vscode-extension/src/**/*.test.ts)
+├── Unit Tests           # Vitest, per-package (*.test.ts / *.test.tsx)
+├── Integration Tests    # Cross-package (*.integration.test.ts)
+├── E2E Tests            # VS Code extension (apps/vscode-extension/src/extension.test.ts)
 └── Type Tests           # TypeScript compiler API (tsc --noEmit)
 ```
 
@@ -278,34 +308,40 @@ pnpm --filter=nexipi test
 ```
 
 ---
+
 ## 🔧 Troubleshooting
 
-| Issue | Solution |
-|-------|----------|
-| Extension not activating | Ensure VS Code ≥ 1.85.0, run `pnpm build`, then press F5 to start debugging |
-| API key not recognized | Verify `.env` exists at the repo root with a valid `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GOOGLE_AI_API_KEY` |
-| Build failures | Run `pnpm install` then `pnpm build`. Clean `node_modules` and retry if needed |
-| Streaming not working | Confirm your LLM provider supports streaming and check network connectivity |
-| TypeScript errors | Run `pnpm typecheck` and ensure strict mode is enabled in `tsconfig.json` |
-| Tests failing | Run `pnpm test` and inspect package-specific test output |
+| Issue                    | Solution                                                                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Extension not activating | Ensure VS Code ≥ 1.85.0, run `pnpm build`, then press F5 to start debugging                                      |
+| API key not recognized   | Verify `.env` exists at the repo root with a valid `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GOOGLE_AI_API_KEY` |
+| Build failures           | Run `pnpm install` then `pnpm build`. Clean `node_modules` and retry if needed                                   |
+| Streaming not working    | Confirm your LLM provider supports streaming and check network connectivity                                      |
+| TypeScript errors        | Run `pnpm typecheck` and ensure strict mode is enabled in `tsconfig.json`                                        |
+| Tests failing            | Run `pnpm test` and inspect package-specific test output                                                         |
 
 ---
 
 ## ❓ FAQ
 
 ### Which LLM providers are supported?
+
 OpenAI, Anthropic, and Google AI via API keys in `.env`. Custom endpoints can be set with `OPENAI_BASE_URL` and `ANTHROPIC_BASE_URL`.
 
 ### How does persistence work?
+
 Conversations and state are stored in a SQLite-backed persistence layer under `packages/persistence`.
 
 ### Can I use local models?
+
 Not out of the box. Point `OPENAI_BASE_URL` at a local inference server (e.g., Ollama, LM Studio) that exposes an OpenAI-compatible API.
 
 ### How do I contribute?
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, branch naming, and pull request guidelines.
 
 ### Where are releases tracked?
+
 See [CHANGELOG.md](CHANGELOG.md) for version history and release notes.
 
 ---
@@ -323,9 +359,11 @@ nexipi/
 │   └── vscode-extension/
 │       ├── src/
 │       │   ├── extension.ts    # Extension entry point
-│       │   ├── commands/       # Command implementations
-│       │   ├── views/          # Webview providers
-│       │   └── test-setup.ts   # Test configuration
+│       │   ├── logger.ts
+│       │   ├── test-setup.ts   # Test configuration
+│       │   ├── test-utils/
+│       │   ├── tools/          # Terminal & editing tool integrations
+│       │   └── workspace/      # VS Code workspace providers
 │       ├── resources/
 │       │   └── nexipi-icon.svg # Extension icon
 │       ├── scripts/
@@ -357,7 +395,9 @@ nexipi/
 │   │   │   ├── credentials.ts  # Credential management
 │   │   │   ├── persistence-adapter.ts
 │   │   │   ├── streaming.ts    # Streaming implementation
-│   │   │   └── errors.ts       # Model-specific errors
+│   │   │   ├── errors.ts       # Model-specific errors
+│   │   │   └── types.ts
+│   │   ├── src/tools/          # Tool executor, registry, schemas, service
 │   │   └── package.json
 │   ├── persistence/
 │   │   ├── src/
@@ -368,30 +408,32 @@ nexipi/
 │   │   └── package.json
 │   ├── workspace/
 │   │   ├── src/
-│   │   │   ├── discovery/
-│   │   │   │   ├── workspace-discovery.ts
-│   │   │   │   └── workspace-provider.ts
-│   │   │   ├── analysis/
-│   │   │   │   ├── project-analyzer.ts
-│   │   │   │   ├── monorepo-detector.ts
-│   │   │   │   └── manifest-registry.ts
-│   │   │   ├── config.ts
-│   │   │   └── events/
-│   │   │       └── workspace-events.ts
+│   │   │   ├── analysis/       # Project analysis, manifest registry, monorepo detection
+│   │   │   ├── discovery/      # Workspace discovery & provider
+│   │   │   ├── editing/        # Approval lifecycle, diff, writable file system
+│   │   │   ├── events/         # Workspace events
+│   │   │   ├── ignore/         # Ignore engine
+│   │   │   ├── orchestration/  # Workspace scan orchestrator
+│   │   │   ├── ranking/        # Context budget, relevance ranker, task classifier
+│   │   │   ├── tools/          # Searcher, reader, lister, path security, syntax-aware finder
+│   │   │   ├── index.ts
+│   │   │   └── types.ts
 │   │   └── package.json
 │   └── ui/
 │       ├── src/
+│       │   ├── App.tsx
 │       │   ├── components/
-│       │   │   ├── App.tsx
-│       │   │   ├── Header.tsx
-│       │   │   ├── Composer.tsx
+│       │   │   ├── ApprovalPanel.tsx
 │       │   │   ├── ChatArea.tsx
-│       │   │   ├── WelcomeScreen.tsx
-│       │   │   └── StatusIndicator.tsx
+│       │   │   ├── Composer.tsx
+│       │   │   ├── Header.tsx
+│       │   │   ├── StatusIndicator.tsx
+│       │   │   └── WelcomeScreen.tsx
 │       │   ├── hooks/
 │       │   │   └── useChat.ts
 │       │   ├── styles/
 │       │   │   └── main.css
+│       │   ├── types/
 │       │   └── main.tsx
 │       ├── index.html
 │       └── package.json
@@ -402,8 +444,11 @@ nexipi/
 ├── .prettierrc                 # Prettier config
 ├── CONTRIBUTING.md             # Contribution guidelines
 ├── CHANGELOG.md                # Release history and version notes
-└── README.md                   # This file
+├── CONTRIBUTORS.md             # Detailed contributor impact log
+├── README.md                   # This file
+└── LICENSE                     # Apache License 2.0
 ```
+
 </details>
 
 ---
@@ -426,14 +471,14 @@ We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) f
 
 ### Branch Naming Convention
 
-| Prefix | Purpose |
-|--------|---------|
-| `feature/` | New features |
-| `fix/` | Bug fixes |
-| `docs/` | Documentation updates |
-| `refactor/` | Code refactoring |
-| `test/` | Test additions |
-| `chore/` | Maintenance tasks |
+| Prefix      | Purpose               |
+| ----------- | --------------------- |
+| `feature/`  | New features          |
+| `fix/`      | Bug fixes             |
+| `docs/`     | Documentation updates |
+| `refactor/` | Code refactoring      |
+| `test/`     | Test additions        |
+| `chore/`    | Maintenance tasks     |
 
 ---
 
@@ -441,15 +486,15 @@ We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) f
 
 We believe in recognizing and rewarding valuable contributions. **When NexiPi achieves commercial success**, contributors will be compensated based on their impact:
 
-| Contribution Type | Reward Criteria |
-|-------------------|-----------------|
-| 🎯 **Core Features** | Major feature implementation, architecture decisions |
-| 🐛 **Bug Fixes** | Critical fixes, security patches, performance improvements |
-| 📚 **Documentation** | Comprehensive guides, API docs, tutorials |
-| 🧪 **Testing** | Test coverage improvements, E2E test suites |
-| 🎨 **UI/UX** | Design improvements, accessibility, user experience |
-| 🔧 **Infrastructure** | CI/CD, build optimization, developer tooling |
-| 🤝 **Community** | Code reviews, issue triage, mentoring, advocacy |
+| Contribution Type     | Reward Criteria                                            |
+| --------------------- | ---------------------------------------------------------- |
+| 🎯 **Core Features**  | Major feature implementation, architecture decisions       |
+| 🐛 **Bug Fixes**      | Critical fixes, security patches, performance improvements |
+| 📚 **Documentation**  | Comprehensive guides, API docs, tutorials                  |
+| 🧪 **Testing**        | Test coverage improvements, E2E test suites                |
+| 🎨 **UI/UX**          | Design improvements, accessibility, user experience        |
+| 🔧 **Infrastructure** | CI/CD, build optimization, developer tooling               |
+| 🤝 **Community**      | Code reviews, issue triage, mentoring, advocacy            |
 
 ### How It Works
 
@@ -462,9 +507,9 @@ We believe in recognizing and rewarding valuable contributions. **When NexiPi ac
 
 ### Early Contributors
 
-| Contributor | Focus | Impact |
-|-------------|-------|--------|
-| _Be the first!_ | — | Open an issue or PR to get listed here |
+| Contributor     | Focus | Impact                                 |
+| --------------- | ----- | -------------------------------------- |
+| _Be the first!_ | —     | Open an issue or PR to get listed here |
 
 > This table is manually curated for high-impact early contributors. The full list is below.
 
