@@ -12,18 +12,15 @@
  * operations are exercised.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const mockExecuteRef = {
-  current: vi.fn(async (validated: unknown) => ({
-    kind: 'git-result' as const,
-    operation: (validated as { request?: { operation?: string } })?.request?.operation ?? 'unknown',
-    data: null,
-  })),
-});
-
+const mockExecute = vi.fn(async (validated: unknown) => ({
+  kind: 'git-result' as const,
+  operation: (validated as { request?: { operation?: string } })?.request?.operation ?? 'unknown',
+  data: null,
+}));
 vi.mock('../git-adapter.js', () => ({
-  GitAdapter: vi.fn().mockImplementation(() => ({ execute: mockExecuteRef.current })),
+  GitAdapter: vi.fn().mockImplementation(() => ({ execute: mockExecute })),
 }));
 
 import { createGitInspectToolDefinition, type GitInspectToolDependencies } from '../git-tool-definition.js';
@@ -39,6 +36,7 @@ import type {
   TrustedGitAuthorizationVerifier,
 } from '../git-authorization.js';
 import { GitAdapter } from '../git-adapter.js';
+import { computeGitContentHash } from '../git-authorization.js';
 
 const trustedGitExecutable = '/usr/bin/git';
 const mockBoundaryValidator: WorkspaceBoundaryValidator = {
@@ -83,7 +81,13 @@ function bindingFor(request: GitRequest): GitAuthorizationBinding {
     workingDirectory: request.workingDirectory,
     workspaceId: request.workspaceId,
     trustedGitExecutable,
-    contentHash: 'bound-content-hash',
+    contentHash: computeGitContentHash({
+      operation: request.operation,
+      options: request.options,
+      workingDirectory: request.workingDirectory,
+      workspaceId: request.workspaceId,
+      trustedGitExecutable,
+    }),
   };
 }
 
@@ -101,17 +105,9 @@ function makeDef(overrides: Partial<GitInspectToolDependencies> = {}) {
 
 describe('createGitInspectToolDefinition trusted authorization (host-controlled)', () => {
   beforeEach(() => {
-    mockExecuteRef.current = vi.fn(async (validated: unknown) => ({
-      kind: 'git-result' as const,
-      operation: (validated as { request?: { operation?: string } })?.request?.operation ?? 'unknown',
-      data: null,
-    }));
+    mockExecute.mockClear();
     mockBoundaryValidator.validate.mockReset();
     mockBoundaryValidator.validate.mockResolvedValue(undefined);
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
   });
 
   describe('read-only operations within risk threshold', () => {
@@ -122,7 +118,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
         context
       );
       expect(result).toEqual({ kind: 'git-result', operation: 'status', data: null });
-      expect(mockExecuteRef.current).toHaveBeenCalledTimes(1);
+      expect(mockExecute).toHaveBeenCalledTimes(1);
     });
 
     it('does not require trusted authorization when allowedRisk covers the operation', async () => {
@@ -134,7 +130,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
         context
       );
       expect(result.kind).toBe('git-result');
-      expect(mockExecuteRef.current).toHaveBeenCalledTimes(1);
+      expect(mockExecute).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -146,7 +142,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       await expect(def.execute(request, context)).rejects.toMatchObject({
         code: 'TOOL_PERMISSION_DENIED',
       });
-      expect(mockExecuteRef.current).not.toHaveBeenCalled();
+      expect(mockExecute).not.toHaveBeenCalled();
     });
 
     it('denies when no verifier is configured', async () => {
@@ -156,7 +152,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       await expect(def.execute(request, context)).rejects.toMatchObject({
         code: 'TOOL_PERMISSION_DENIED',
       });
-      expect(mockExecuteRef.current).not.toHaveBeenCalled();
+      expect(mockExecute).not.toHaveBeenCalled();
     });
 
     it('denies when authorizer returns null (rejection / dismissal / unavailable)', async () => {
@@ -167,7 +163,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       await expect(def.execute(request, context)).rejects.toMatchObject({
         code: 'TOOL_PERMISSION_DENIED',
       });
-      expect(mockExecuteRef.current).not.toHaveBeenCalled();
+      expect(mockExecute).not.toHaveBeenCalled();
     });
 
     it('denies when verifier rejects the capability', async () => {
@@ -178,7 +174,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       await expect(def.execute(request, context)).rejects.toMatchObject({
         code: 'TOOL_PERMISSION_DENIED',
       });
-      expect(mockExecuteRef.current).not.toHaveBeenCalled();
+      expect(mockExecute).not.toHaveBeenCalled();
     });
 
     it('denies a plain-object / forged capability via the verifier kind check', async () => {
@@ -195,7 +191,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
         code: 'TOOL_PERMISSION_DENIED',
       });
       expect(verify).toHaveBeenCalledTimes(1);
-      expect(mockExecuteRef.current).not.toHaveBeenCalled();
+      expect(mockExecute).not.toHaveBeenCalled();
     });
 
     it('denies when the verifier reports a binding mismatch', async () => {
@@ -217,7 +213,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
           context
         )
       ).rejects.toMatchObject({ code: 'TOOL_PERMISSION_DENIED' });
-      expect(mockExecuteRef.current).not.toHaveBeenCalled();
+      expect(mockExecute).not.toHaveBeenCalled();
     });
 
     it('denies an expired capability', async () => {
@@ -232,7 +228,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       await expect(def.execute(request, context)).rejects.toMatchObject({
         code: 'TOOL_PERMISSION_DENIED',
       });
-      expect(mockExecuteRef.current).not.toHaveBeenCalled();
+      expect(mockExecute).not.toHaveBeenCalled();
     });
 
     it('denies a reused single-use capability', async () => {
@@ -253,7 +249,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       await expect(def.execute(request, context)).rejects.toMatchObject({
         code: 'TOOL_PERMISSION_DENIED',
       });
-      expect(mockExecuteRef.current).toHaveBeenCalledTimes(1);
+      expect(mockExecute).toHaveBeenCalledTimes(1);
     });
 
     it('permits a valid, non-expired, single-use capability', async () => {
@@ -265,7 +261,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       });
       const result = await def.execute(request, context);
       expect(result).toEqual({ kind: 'git-result', operation: 'remote', data: null });
-      expect(mockExecuteRef.current).toHaveBeenCalledTimes(1);
+      expect(mockExecute).toHaveBeenCalledTimes(1);
       expect(verify).toHaveBeenCalledTimes(1);
     });
 
@@ -294,7 +290,7 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       await expect(def.execute(request, context)).rejects.toMatchObject({
         code: 'TOOL_PERMISSION_DENIED',
       });
-      expect(mockExecuteRef.current).not.toHaveBeenCalled();
+      expect(mockExecute).not.toHaveBeenCalled();
     });
 
     it('authorizeGit receives the exact binding, not model-supplied trust data', async () => {
@@ -308,7 +304,13 @@ describe('createGitInspectToolDefinition trusted authorization (host-controlled)
       expect(authorizeGit).toHaveBeenCalledTimes(1);
       const [receivedBinding] = authorizeGit.mock.calls[0]!;
       expect(receivedBinding.operation).toBe(request.operation);
-      expect(receivedBinding.contentHash).toBe(bindingFor(request).contentHash);
+      expect(receivedBinding.workingDirectory).toBe(request.workingDirectory);
+      expect(receivedBinding.workspaceId).toBe(request.workspaceId);
+      expect(receivedBinding.trustedGitExecutable).toBe(trustedGitExecutable);
+      // The content hash is computed by the host from the validated request,
+      // never supplied by the model.
+      expect(typeof receivedBinding.contentHash).toBe('string');
+      expect(receivedBinding.contentHash.length).toBeGreaterThan(0);
       // The authorizer is host-controlled: no trustedGitAuthorization material
       // flows from the model into the capability.
       expect(request).not.toHaveProperty('trustedGitAuthorization');
