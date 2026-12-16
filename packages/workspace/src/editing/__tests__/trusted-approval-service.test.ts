@@ -8,6 +8,7 @@ import {
   type TrustedUserDecision,
   type ApprovalRecordView,
   type ProposalView,
+  type CreateProposalInput,
 } from '../trusted-approval-service.js';
 import { ApprovalErrorCode, ApprovalDomainError } from '../approval-errors.js';
 import {
@@ -98,6 +99,24 @@ class InMemoryProposalRepository implements ProposalRepositoryPort {
       return { proposal: null, error: null };
     }
     return { proposal: byVersion.get(proposalVersion) ?? null, error: null };
+  }
+
+  async createProposal(
+    input: CreateProposalInput
+  ): Promise<{ proposal: ProposalView | null; error: Error | null }> {
+    const view: ProposalView = {
+      id: input.id,
+      proposalVersion: input.proposalVersion,
+      workspaceId: input.workspaceId,
+      fileUri: input.fileUri,
+      relativePath: input.relativePath,
+      originalContentHash: input.originalContentHash,
+      proposedContentHash: input.proposedContentHash,
+      proposedContent: input.proposedContent,
+      status: input.status,
+    };
+    this.insert(view);
+    return { proposal: view, error: null };
   }
 }
 

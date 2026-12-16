@@ -27,10 +27,13 @@ import type {
 import {
   defaultCreateApprovalId,
   defaultNow,
+  sha256,
 } from '@nexipi/workspace';
 import type {
   ApprovalRepositoryPort,
   CreateApprovalView,
+  CreateProposalInput,
+  ProposalRepositoryPort,
   TrustedApprovalService,
   TrustedDecisionProvider,
   TrustedUserDecision,
@@ -38,6 +41,12 @@ import type {
 } from '@nexipi/workspace';
 import { createNoopLogger } from '@nexipi/core';
 import type { Logger } from '@nexipi/core';
+
+/**
+ * Time-to-live for a newly created Git proposal version awaiting approval.
+ * After this elapses the proposal can no longer be approved.
+ */
+const GIT_PROPOSAL_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 /**
  * Builds the Git command-line argument array shown to the user in the native
@@ -92,6 +101,7 @@ function gitDisplayArgs(
 export interface GitApprovalOrchestratorOptions {
   trustedApprovalService: TrustedApprovalService;
   approvals: ApprovalRepositoryPort;
+  proposalCreation: ProposalRepositoryPort;
   trustedDecisionProvider: TrustedDecisionProvider;
   now?: () => number;
   createApprovalId?: typeof defaultCreateApprovalId;
@@ -105,10 +115,19 @@ export interface GitApprovalOrchestratorOptions {
  * provider and, on approval, constructs a host-bound authorization capability
  * derived from TrustedApprovalService. Returns null when the user rejects,
  * dismisses, the provider is unavailable, or the approval cannot be persisted.
+ *
+ * Before an approval can be persisted a proposal version record must exist
+ * (the approval repository binds every approval to a proposal version whose
+ * `proposedContentHash` matches the approved content hash). This orchestrator
+ * creates that proposal version for the exact Git binding *after* the native
+ * decision is established, then persists the approval directly through
+ * `ApprovalRepositoryPort` -- mirroring the terminal orchestrator -- so the
+ * native dialog is shown exactly once and never duplicated.
  */
 export class GitApprovalOrchestrator {
   private readonly service: TrustedApprovalService;
   private readonly approvals: ApprovalRepositoryPort;
+  private readonly proposalCreation: ProposalRepositoryPort;
   private readonly provider: TrustedDecisionProvider;
   private readonly now: () => number;
   private readonly createApprovalId: () => string;
@@ -117,6 +136,7 @@ export class GitApprovalOrchestrator {
   constructor(options: GitApprovalOrchestratorOptions) {
     this.service = options.trustedApprovalService;
     this.approvals = options.approvals;
+    this.proposalCreation = options.proposalCreation;
     this.provider = options.trustedDecisionProvider;
     this.now = options.now ?? defaultNow;
     this.createApprovalId = options.createApprovalId ?? defaultCreateApprovalId;
@@ -170,14 +190,69 @@ export class GitApprovalOrchestrator {
       return null;
     }
 
-    // Persist the approval decision with trusted-boundary provenance so it is
-    // durably bound to the exact validated Git request.
+    // Persist a proposal version for the exact Git binding *before* the
+    // approval. The approval repository binds every approval to a proposal
+    // version whose `proposedContentHash` matches the approved content hash,
+    // so no proposal version means no approval can be persisted. The proposal
+    // records the Git inspection request itself (not a file edit), keyed by
+    // the same canonical content hash that the verifier later checks.
+    const proposalId = this.createApprovalId();
+    const proposedContent = JSON.stringify({
+      operation: binding.operation,
+      options: binding.options,
+      workingDirectory: binding.workingDirectory,
+      workspaceId: binding.workspaceId,
+      trustedGitExecutable: binding.trustedGitExecutable,
+    });
+    // proposedContentHash equals binding.contentHash by construction:
+    // binding.contentHash is SHA-256 of the same canonical payload.
+    const proposedContentHash = binding.contentHash;
+    const createdAt = now;
+    const expiresAt = now + GIT_PROPOSAL_TTL_MS;
+
+    const proposalResult = await this.proposalCreation.createProposal({
+      id: proposalId,
+      proposalVersion: 1,
+      workspaceId: binding.workspaceId,
+      workspaceFolderUri: `file:///${binding.workingDirectory}`,
+      fileUri: `git://inspect/${proposalId}`,
+      relativePath: '.git',
+      originalContentHash: sha256(''),
+      originalSize: 0,
+      originalMtime: now,
+      operations: [
+        {
+          kind: 'git-inspect',
+          operation: binding.operation,
+          options: binding.options,
+          workingDirectory: binding.workingDirectory,
+        },
+      ],
+      proposedContent,
+      proposedContentHash,
+      proposedSize: Buffer.byteLength(proposedContent, 'utf8'),
+      status: 'awaiting-approval',
+      createdAt,
+      expiresAt,
+    });
+    if (proposalResult.error !== null || proposalResult.proposal === null) {
+      this.logger.error('Failed to persist Git proposal version', {
+        proposalId,
+        operation: binding.operation,
+        workspaceId: binding.workspaceId,
+        error: proposalResult.error?.message ?? 'unknown error',
+      });
+      return null;
+    }
+
+    // Persist the approval decision bound to the real proposal version with
+    // trusted-boundary provenance, durably bound to the exact Git request.
     const approval: CreateApprovalView = {
       id: approvalId,
-      proposalId: approvalId,
-      proposalVersion: 1,
+      proposalId: proposalResult.proposal.id,
+      proposalVersion: proposalResult.proposal.proposalVersion,
       decision: 'approve',
-      approvedContentHash: binding.contentHash,
+      approvedContentHash: proposalResult.proposal.proposedContentHash,
       decidedAt: confirmed.decidedAt ?? now,
       provenance: { kind: 'trusted-boundary', boundary: confirmed.boundary },
       lifecycleState: 'approved',
@@ -191,6 +266,7 @@ export class GitApprovalOrchestrator {
     if (createResult.error !== null || createResult.approval === null) {
       this.logger.error('Failed to persist Git approval decision', {
         approvalId,
+        proposalId,
         error: createResult.error?.message ?? 'unknown error',
       });
       return null;

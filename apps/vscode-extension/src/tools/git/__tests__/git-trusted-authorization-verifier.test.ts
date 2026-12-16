@@ -21,6 +21,7 @@ import {
   type ProposalView,
   type ApprovalRecordView,
   type ApprovalProvenance,
+  type CreateProposalInput,
 } from '@nexipi/workspace';
 import {
   TrustedGitAuthorizationVerifier,
@@ -187,6 +188,24 @@ class InMemoryProposalRepository implements ProposalRepositoryPort {
       return { proposal: null, error: null };
     }
     return { proposal: byVersion.get(proposalVersion) ?? null, error: null };
+  }
+
+  async createProposal(
+    input: CreateProposalInput
+  ): Promise<{ proposal: ProposalView | null; error: Error | null }> {
+    const view: ProposalView = {
+      id: input.id,
+      proposalVersion: input.proposalVersion,
+      workspaceId: input.workspaceId,
+      fileUri: input.fileUri,
+      relativePath: input.relativePath,
+      originalContentHash: input.originalContentHash,
+      proposedContentHash: input.proposedContentHash,
+      proposedContent: input.proposedContent,
+      status: input.status,
+    };
+    this.insert(view);
+    return { proposal: view, error: null };
   }
 }
 

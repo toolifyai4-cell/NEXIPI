@@ -29,6 +29,7 @@ import {
   type AuthorizationToApply,
   isTrustedProvenance,
 } from './approval-contracts.js';
+import type { ProposalStatus } from './contracts.js';
 import { ApprovalDomainError, ApprovalErrorCode, createApprovalError } from './approval-errors.js';
 import { ApprovalDecisionRequestSchema, validateApproval } from './approval-schemas.js';
 import { verifyApprovalForApplication, createAuthorizationToApply } from './approval-lifecycle.js';
@@ -106,6 +107,34 @@ export interface CreateApprovalView {
   readonly createdAt: number;
 }
 
+/**
+ * Input for creating a persisted proposal version that an approval can be
+ * bound to. Every field is derived by trusted host code; the model never
+ * supplies proposal identity, hashes, or lifecycle values.
+ *
+ * For Git inspection operations the persisted `proposedContentHash` is the
+ * SHA-256 of the exact Git execution binding, so the approval created against
+ * this proposal version is bound to the same canonical request.
+ */
+export interface CreateProposalInput {
+  readonly id: string;
+  readonly proposalVersion: number;
+  readonly workspaceId: string;
+  readonly workspaceFolderUri: string;
+  readonly fileUri: string;
+  readonly relativePath: string;
+  readonly originalContentHash: string;
+  readonly originalSize: number;
+  readonly originalMtime: number;
+  readonly operations: readonly unknown[];
+  readonly proposedContent: string;
+  readonly proposedContentHash: string;
+  readonly proposedSize: number;
+  readonly status: ProposalStatus;
+  readonly createdAt: number;
+  readonly expiresAt: number;
+}
+
 export type ApprovalRepositoryResult = {
   approval: ApprovalRecordView | null;
   error: Error | null;
@@ -129,6 +158,15 @@ export interface ApprovalRepositoryPort {
   ): Promise<ApprovalRepositoryListResult>;
   recordRevocation(approvalId: string): Promise<ApprovalRepositoryResult>;
   recordExpiration(approvalId: string): Promise<ApprovalRepositoryResult>;
+  /**
+   * Persist a proposal version that an approval decision can be bound to.
+   * Returns the created proposal view on success. The repository enforces the
+   * proposal content-hash binding; callers must supply a `proposedContentHash`
+   * that matches the content they intend to authorize.
+   */
+  createProposal(
+    input: CreateProposalInput
+  ): Promise<{ proposal: ProposalView | null; error: Error | null }>;
 }
 
 /**

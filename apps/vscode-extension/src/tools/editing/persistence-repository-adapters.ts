@@ -19,6 +19,7 @@ import type {
   ApprovalRepositoryResult,
   ApprovalRepositoryListResult,
   CreateApprovalView,
+  CreateProposalInput,
   ProposalRepositoryPort,
   ProposalView,
 } from '@nexipi/workspace';
@@ -53,6 +54,19 @@ export class ProposalRepositoryAdapter implements ProposalRepositoryPort {
     }
     return { proposal: toProposalView(result.proposal), error: null };
   }
+
+  async createProposal(
+    input: CreateProposalInput
+  ): Promise<{ proposal: ProposalView | null; error: Error | null }> {
+    const result = await this.repository.createProposal(toCreateProposalInput(input));
+    if (result.error !== null) {
+      return { proposal: null, error: result.error };
+    }
+    if (result.proposal === null) {
+      return { proposal: null, error: null };
+    }
+    return { proposal: toProposalView(result.proposal), error: null };
+  }
 }
 
 function toProposalView(record: ProposalRecord): ProposalView {
@@ -66,6 +80,29 @@ function toProposalView(record: ProposalRecord): ProposalView {
     proposedContentHash: record.proposedContentHash,
     proposedContent: record.proposedContent,
     status: record.status,
+  };
+}
+
+function toCreateProposalInput(input: CreateProposalInput): Parameters<
+  SqlJsProposalRepository['createProposal']
+>[0] {
+  return {
+    id: input.id,
+    proposalVersion: input.proposalVersion,
+    workspaceId: input.workspaceId,
+    workspaceFolderUri: input.workspaceFolderUri,
+    fileUri: input.fileUri,
+    relativePath: input.relativePath,
+    originalContentHash: input.originalContentHash,
+    originalSize: input.originalSize,
+    originalMtime: input.originalMtime,
+    operations: input.operations,
+    proposedContent: input.proposedContent,
+    proposedContentHash: input.proposedContentHash,
+    proposedSize: input.proposedSize,
+    status: input.status,
+    createdAt: input.createdAt,
+    expiresAt: input.expiresAt,
   };
 }
 

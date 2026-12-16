@@ -2052,6 +2052,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   gGitApprovalOrchestrator = new GitApprovalOrchestrator({
     trustedApprovalService: gTrustedApprovalService,
     approvals: gApprovalRepositoryPort,
+    proposalCreation: gProposalRepositoryPort,
     trustedDecisionProvider: new VSCodeTrustedDecisionProvider(),
     now: defaultNow,
     logger,

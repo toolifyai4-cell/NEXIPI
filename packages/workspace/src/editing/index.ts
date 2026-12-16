@@ -130,6 +130,7 @@ export {
   FailingTrustedDecisionProvider,
   ProposalView,
   ProposalRepositoryPort,
+  CreateProposalInput,
   ApprovalRecordView,
   CreateApprovalView,
   ApprovalRepositoryResult,
